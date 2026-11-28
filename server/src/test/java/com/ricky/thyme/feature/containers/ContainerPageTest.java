@@ -9,6 +9,7 @@ import com.googlecode.lanterna.input.MouseActionType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
+import com.ricky.thyme.ui.Theme;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -113,6 +114,8 @@ class ContainerPageTest {
         assertTrue(text.contains("Total"));
         assertTrue(text.contains("Running"));
         assertTrue(text.contains("Containers"));
+        assertTrue(text.contains("MEM 45MiB"));
+        assertFalse(text.contains("/ 1GiB"));
     }
 
     @Test
@@ -423,6 +426,112 @@ class ContainerPageTest {
         assertEquals(List.of("redis"), fetched);
         assertFalse(cache.resolve(grown.get(2)).placeholder());
         page.onHide();
+    }
+
+    @Test
+    void keepsSameContainerSelectedAcrossStopAndImmediateStartInDetail() throws IOException {
+        List<ContainerSnapshot> state = new ArrayList<>(List.of(
+                new ContainerSnapshot(RUNNING_ID, "alpha", "nginx:alpine", "running",
+                        "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB",
+                        "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
+                new ContainerSnapshot(STOPPED_ID, "zeta", "postgres:16", "running",
+                        "Up 2 hours", "2 hours", 0, null, "0.5%", "20MiB",
+                        "2.0%", "1kB / 1kB", "0B / 0B", "2")));
+        List<List<String>> executed = new ArrayList<>();
+        IContainerProvider provider = new StubProvider(
+                () -> {
+                    List<ContainerSnapshot> sorted = new ArrayList<>(state);
+                    sorted.sort((left, right) -> {
+                        int order = Boolean.compare(
+                                !"running".equalsIgnoreCase(left.state()),
+                                !"running".equalsIgnoreCase(right.state()));
+                        return order == 0 ? left.name().compareToIgnoreCase(right.name()) : order;
+                    });
+                    return List.copyOf(sorted);
+                },
+                id -> "2026-11-28T10:00:00Z ok\n",
+                (action, id) -> {
+                    executed.add(List.of(action, id));
+                    boolean nowRunning = "start".equals(action);
+                    for (int i = 0; i < state.size(); i++) {
+                        ContainerSnapshot item = state.get(i);
+                        if (id.equals(item.id())) {
+                            state.set(i, new ContainerSnapshot(
+                                    item.id(), item.name(), item.image(),
+                                    nowRunning ? "running" : "exited",
+                                    nowRunning ? "Up" : "Exited",
+                                    item.runningFor(), item.restartCount(), item.exitCode(),
+                                    item.cpuPercent(), item.memoryUsage(), item.memoryPercent(),
+                                    item.networkIo(), item.blockIo(), item.processCount(), item.icon()));
+                        }
+                    }
+                });
+
+        ContainerPage page = new ContainerPage(provider);
+        page.onShow(Runnable::run);
+        assertEquals("alpha", textContainerName(page));
+
+        page.handleKey(new KeyStroke(KeyType.Enter));
+        assertTrue(page.capturesGlobalNavigation());
+
+        // Stop alpha: list re-sorts so zeta moves to index 0 and alpha moves to index 1.
+        page.handleKey(new KeyStroke('s', false, false));
+        page.handleKey(new KeyStroke('y', false, false));
+        assertEquals("alpha", textContainerName(page));
+        assertEquals("exited", page.selectedContainer().state());
+
+        // Immediately press 'a' inside the same drill-in to start alpha again.
+        page.handleKey(new KeyStroke('a', false, false));
+        page.handleKey(new KeyStroke('y', false, false));
+        assertEquals(List.of(List.of("stop", RUNNING_ID), List.of("start", RUNNING_ID)), executed);
+        assertEquals("alpha", textContainerName(page));
+        assertEquals("running", page.selectedContainer().state());
+        page.onHide();
+    }
+
+    @Test
+    void highlightsSelectedErrorLogLineInCriticalRed() throws IOException {
+        String mockLogs = """
+                          2026-11-28T10:00:00Z info: service started
+                          2026-11-28T10:00:01Z error: database connection failed
+                          """;
+        IContainerProvider provider = new StubProvider(
+                () -> List.of(new ContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+                        "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB",
+                        "4.4%", "12kB / 45kB", "1.2MB / 0B", "4")),
+                id -> mockLogs,
+                (action, id) -> {
+                    // no-op
+                });
+        ContainerPage page = new ContainerPage(provider);
+        page.onShow(Runnable::run);
+        page.handleKey(new KeyStroke(KeyType.Enter));
+
+        TerminalSize size = new TerminalSize(120, 35);
+        assertEquals(Theme.ACCENT, selectedChevronColor(size, page));
+
+        page.handleKey(new KeyStroke(KeyType.ArrowDown));
+        assertEquals(Theme.CRITICAL, selectedChevronColor(size, page));
+        page.onHide();
+    }
+
+    private static com.googlecode.lanterna.TextColor selectedChevronColor(TerminalSize size, ContainerPage page)
+            throws IOException {
+        var terminal = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(terminal)) {
+            screen.startScreen();
+            page.render(screen.newTextGraphics(), size);
+            screen.refresh();
+            for (int row = 0; row < size.getRows(); row++) {
+                for (int col = 0; col < size.getColumns(); col++) {
+                    var ch = terminal.getCharacter(col, row);
+                    if (ch.getCharacter() == '›') {
+                        return ch.getForegroundColor();
+                    }
+                }
+            }
+        }
+        throw new AssertionError("Selected log chevron not rendered");
     }
 
     private static String textContainerName(ContainerPage page) {

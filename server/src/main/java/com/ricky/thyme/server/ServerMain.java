@@ -51,7 +51,8 @@ public final class ServerMain {
     }
 
     private static void syncContainerIcons() throws IOException, InterruptedException {
-        var provider = new DockerContainerProvider();
+        Path hostRoot = configuredHostRoot(System.getenv("THYME_HOST_ROOT"));
+        var provider = new DockerContainerProvider(hostRoot.resolve("var/run/docker.sock"));
         ContainerIconCache.defaultCache().sync(provider.list());
     }
 

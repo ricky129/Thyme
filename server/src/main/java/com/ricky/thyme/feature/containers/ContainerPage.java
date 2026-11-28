@@ -48,7 +48,9 @@ public final class ContainerPage extends Page {
     private final AtomicReference<String> error = new AtomicReference<>();
     private final AtomicReference<String> logs = new AtomicReference<>();
     private final AtomicBoolean loading = new AtomicBoolean();
+    private final AtomicBoolean refreshPending = new AtomicBoolean();
     private final AtomicInteger selected = new AtomicInteger();
+    private final AtomicReference<String> selectedId = new AtomicReference<>();
     private final AtomicReference<Executor> background = new AtomicReference<>();
     private boolean details;
     private String pendingAction;
@@ -155,6 +157,7 @@ public final class ContainerPage extends Page {
                 filtering = false;
                 filterQuery = "";
                 selected.set(0);
+                syncSelectedId();
             } else if (pendingAction != null) {
                 pendingAction = null;
                 message.set("Action cancelled");
@@ -164,6 +167,7 @@ public final class ContainerPage extends Page {
             } else if (!filterQuery.isEmpty()) {
                 filterQuery = "";
                 selected.set(0);
+                syncSelectedId();
             }
             return;
         }
@@ -265,6 +269,7 @@ public final class ContainerPage extends Page {
         int hit = hitTestCard(size, filteredContainers().size(), scrollRow.get(), col, row);
         if (hit >= 0) {
             selected.set(hit);
+            syncSelectedId();
             details = true;
             selectedLogLine.set(0);
             logs.set(null);
@@ -294,6 +299,7 @@ public final class ContainerPage extends Page {
             int lastRowStart = Math.max(0, (count - 1) / cols * cols);
             return value < lastRowStart ? count - 1 : value;
         });
+        syncSelectedId();
     }
 
     private void handleListKey(KeyStroke key) {
@@ -345,6 +351,7 @@ public final class ContainerPage extends Page {
             if (!filterQuery.isEmpty()) {
                 filterQuery = filterQuery.substring(0, filterQuery.length() - 1);
                 selected.set(0);
+                syncSelectedId();
             }
             return;
         }
@@ -352,6 +359,7 @@ public final class ContainerPage extends Page {
         if (c != null && !Character.isISOControl(c)) {
             filterQuery += c;
             selected.set(0);
+            syncSelectedId();
         }
     }
 
@@ -391,6 +399,7 @@ public final class ContainerPage extends Page {
         }
         int next = (selected.get() + delta + list.size()) % list.size();
         selected.set(next);
+        syncSelectedId();
         selectedLogLine.set(0);
         logs.set(null);
         loadLogs();
@@ -399,7 +408,10 @@ public final class ContainerPage extends Page {
     @Override
     public void refresh() {
         Executor executor = background.get();
-        if (executor == null || !loading.compareAndSet(false, true)) {
+        if (executor == null)
+            return;
+        if (!loading.compareAndSet(false, true)) {
+            refreshPending.set(true);
             return;
         }
         try {
@@ -425,7 +437,7 @@ public final class ContainerPage extends Page {
                     }
                     containers.set(next);
                     syncIconsIfNeeded();
-                    selected.updateAndGet(value -> Math.max(0, Math.min(value, containers.get().size() - 1)));
+                    syncSelectedIndexFromId();
                     error.set(null);
                     lastSampleTime = Instant.now();
                     message.set(containers.get().size() + " containers • updated");
@@ -438,6 +450,8 @@ public final class ContainerPage extends Page {
                     message.set("Docker unavailable");
                 } finally {
                     loading.set(false);
+                    if (refreshPending.compareAndSet(true, false))
+                        refresh();
                 }
             });
         } catch (RejectedExecutionException e) {
@@ -496,7 +510,34 @@ public final class ContainerPage extends Page {
                     case "restart" -> provider.restart(container.id());
                     default -> throw new IllegalArgumentException("Unsupported container action");
                 }
+                if ("stop".equals(action) || "start".equals(action)) {
+                    boolean nowRunning = "start".equals(action);
+                    String newState = nowRunning ? "running" : "exited";
+                    String newStatus = nowRunning ? "Up" : "Exited";
+                    List<ContainerSnapshot> updated = new ArrayList<>();
+                    for (ContainerSnapshot item : containers.get()) {
+                        if (container.id().equals(item.id())) {
+                            updated.add(new ContainerSnapshot(
+                                    item.id(), item.name(), item.image(), newState, newStatus,
+                                    item.runningFor(), item.restartCount(), item.exitCode(),
+                                    nowRunning ? item.cpuPercent() : null,
+                                    nowRunning ? item.memoryUsage() : null,
+                                    nowRunning ? item.memoryPercent() : null,
+                                    nowRunning ? item.networkIo() : null,
+                                    nowRunning ? item.blockIo() : null,
+                                    nowRunning ? item.processCount() : null,
+                                    item.icon()));
+                        } else {
+                            updated.add(item);
+                        }
+                    }
+                    containers.set(List.copyOf(updated));
+                    syncSelectedIndexFromId();
+                    invalidate();
+                }
                 message.set(action + " completed");
+                if (details)
+                    loadLogs();
                 refresh();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -537,6 +578,33 @@ public final class ContainerPage extends Page {
 
     void setContainers(List<ContainerSnapshot> list) {
         this.containers.set(list);
+        syncSelectedIndexFromId();
+    }
+
+    private void syncSelectedId() {
+        ContainerSnapshot current = selectedContainer();
+        selectedId.set(current == null ? null : current.id());
+    }
+
+    private void syncSelectedIndexFromId() {
+        List<ContainerSnapshot> current = filteredContainers();
+        if (current.isEmpty()) {
+            selected.set(0);
+            selectedId.set(null);
+            return;
+        }
+        String targetId = selectedId.get();
+        if (targetId != null) {
+            for (int i = 0; i < current.size(); i++) {
+                if (targetId.equals(current.get(i).id())) {
+                    selected.set(i);
+                    return;
+                }
+            }
+        }
+        int clamped = Math.max(0, Math.min(selected.get(), current.size() - 1));
+        selected.set(clamped);
+        selectedId.set(current.get(clamped).id());
     }
 
     @Override
@@ -816,7 +884,7 @@ public final class ContainerPage extends Page {
         Theme.put(graphics, metaX, iy, metaW, state, isRunning ? Theme.GOOD : Theme.WARM);
         Theme.put(graphics, metaX, iy + 1, metaW, "CPU " + blank(c.cpuPercent()),
                 Theme.INK_SECONDARY);
-        Theme.put(graphics, metaX, iy + 2, metaW, "MEM " + blank(c.memoryUsage()),
+        Theme.put(graphics, metaX, iy + 2, metaW, "MEM " + usedMemory(c.memoryUsage()),
                 Theme.INK_MUTED);
     }
 
@@ -863,7 +931,7 @@ public final class ContainerPage extends Page {
         Theme.put(graphics, ix, iy, iw, "Uptime: " + c.runningFor() + "  •  Restarts: " + c.restartCount()
                 + "  •  Exit code: " + (c.exitCode() == null ? "n/a" : c.exitCode()), Theme.INK_SECONDARY);
         iy++;
-        Theme.put(graphics, ix, iy, iw, "CPU: " + blank(c.cpuPercent()) + "  •  Memory: " + blank(c.memoryUsage())
+        Theme.put(graphics, ix, iy, iw, "CPU: " + blank(c.cpuPercent()) + "  •  Memory: " + usedMemory(c.memoryUsage())
                 + " (" + blank(c.memoryPercent()) + ")  •  PIDs: " + blank(c.processCount()), Theme.INK_SECONDARY);
         iy++;
         Theme.put(graphics, ix, iy, iw, "Network I/O: " + blank(c.networkIo()) + "  •  Block I/O: "
@@ -913,19 +981,20 @@ public final class ContainerPage extends Page {
         for (int i = start; i < logLines.size() && remainingRows > 0; i++) {
             boolean isSelected = i == sel;
             String rawLine = logLines.get(i);
-            TextColor color = looksLikeError(rawLine) ? Theme.CRITICAL : Theme.INK_MUTED;
+            boolean isError = looksLikeError(rawLine);
 
             if (isSelected) {
                 // Expanded multi-line view with chevron marker
+                TextColor selectedColor = isError ? Theme.CRITICAL : Theme.ACCENT;
                 for (int sub = 0; sub < wrappedSelected.size() && remainingRows > 0; sub++) {
                     String prefix = (sub == 0) ? "› " : "  ";
-                    Theme.put(graphics, x, curY, w, prefix + wrappedSelected.get(sub), Theme.ACCENT, true);
+                    Theme.put(graphics, x, curY, w, prefix + wrappedSelected.get(sub), selectedColor, true);
                     curY++;
                     remainingRows--;
                 }
             } else {
                 // Single line view
-                Theme.put(graphics, x + 2, curY, w - 2, rawLine, color);
+                Theme.put(graphics, x + 2, curY, w - 2, rawLine, isError ? Theme.CRITICAL : Theme.INK_MUTED);
                 curY++;
                 remainingRows--;
             }
@@ -968,6 +1037,14 @@ public final class ContainerPage extends Page {
 
     private static String blank(String value) {
         return value == null || value.isBlank() ? "n/a" : value;
+    }
+
+    private static String usedMemory(String value) {
+        if (value == null || value.isBlank())
+            return "n/a";
+        int slash = value.indexOf('/');
+        String used = slash >= 0 ? value.substring(0, slash).strip() : value.strip();
+        return used.isEmpty() ? "n/a" : used;
     }
 
     private static String message(Exception exception) {

@@ -151,6 +151,37 @@ class DashboardOverviewRendererTest {
         }
     }
 
+    @Test
+    void keepsZeroToHundredScaleOnOverviewTilesWhileDetailZoomsAdaptively() throws IOException {
+        TerminalSize size = new TerminalSize(120, 35);
+        CpuSnapshot lowCpu = new CpuSnapshot("test cpu", "x86_64", 1, 5.0, 54.0,
+                List.of(new CpuSnapshot.Core(0, 5.0, 2_000_000_000L)));
+        DashboardSnapshot lowSnapshot = new DashboardSnapshot(Instant.now(), lowCpu,
+                new MemorySnapshot(100, 5, 0, 0), null, null, List.of(), Map.of());
+        TimeSeriesBuffer lowHistory = history(5);
+
+        DefaultVirtualTerminal overviewTerminal = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(overviewTerminal)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, lowSnapshot,
+                    lowHistory, lowHistory, new EventLogBuffer(), null, 0, false);
+            screen.refresh();
+            String overviewText = terminalText(overviewTerminal);
+            assertTrue(overviewText.contains("100%"));
+            assertTrue(overviewText.contains("50%"));
+        }
+
+        DefaultVirtualTerminal detailTerminal = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(detailTerminal)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, lowSnapshot,
+                    lowHistory, lowHistory, new EventLogBuffer(), null, 0, true);
+            screen.refresh();
+            String detailText = terminalText(detailTerminal);
+            assertTrue(detailText.contains("10%"));
+        }
+    }
+
     private static int occurrences(String text, String value) {
         int count = 0;
         int offset = 0;

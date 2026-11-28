@@ -1182,7 +1182,7 @@ public final class DashboardOverviewRenderer {
                 Double celsius = cpu == null ? null : cpu.temperatureCelsius();
                 yield new TileSpec("CPU", percent(usage), Theme.utilizationColor(usage),
                         "%", Theme.CPU_SERIES, samples,
-                        adaptiveMaximumOver(samples, capacity, 10, 100),
+                        100.0,
                         tileError(snapshot, error, "CPU", cpu == null, true), waiting,
                         temperature(celsius), Theme.temperatureColor(celsius), null, null);
             }
@@ -1192,7 +1192,7 @@ public final class DashboardOverviewRenderer {
                 double[] samples = memoryHistory.samples(range);
                 yield new TileSpec("RAM", percent(used), Theme.utilizationColor(used),
                         "%", Theme.MEMORY_SERIES, samples,
-                        adaptiveMaximumOver(samples, capacity, 10, 100),
+                        100.0,
                         tileError(snapshot, error, "RAM", memory == null, false), waiting);
             }
             case NETWORK -> {
@@ -1222,7 +1222,7 @@ public final class DashboardOverviewRenderer {
                         : waiting;
                 yield new TileSpec("GPU", percent(util), Theme.utilizationColor(util),
                         "%", Theme.GPU_SERIES, samples,
-                        adaptiveMaximumOver(samples, capacity, 10, 100),
+                        100.0,
                         tileError(snapshot, error, "GPU", reading == null || reading.devices().isEmpty(), false),
                         empty);
             }
