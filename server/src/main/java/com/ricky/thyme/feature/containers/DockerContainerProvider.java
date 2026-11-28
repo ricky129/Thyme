@@ -124,7 +124,7 @@ public final class DockerContainerProvider implements IContainerProvider {
                                             JsonNode perCpu = cpuStats.path("cpu_usage").path("percpu_usage");
                                             cpus = perCpu.isArray() && !perCpu.isEmpty() ? perCpu.size() : 1L;
                                         }
-                                        double pct = (cpuDelta / (double) sysDelta) * cpus * 100.0;
+                                        double pct = cpuDelta / (double) sysDelta * cpus * 100.0;
                                         cpuPercent = String.format(Locale.ROOT, "%.2f%%", pct);
                                     }
                                 }
@@ -143,7 +143,7 @@ public final class DockerContainerProvider implements IContainerProvider {
                                     memoryUsage = formatBinaryBytes(used);
                                     if (memLimit > 0)
                                         memoryPercent = String.format(
-                                                Locale.ROOT, "%.2f%%", (used / (double) memLimit) * 100.0);
+                                                Locale.ROOT, "%.2f%%", used / (double) memLimit * 100.0);
                                 }
 
                                 JsonNode networks = statsRoot.path("networks");

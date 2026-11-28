@@ -11,6 +11,7 @@ import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
 import com.googlecode.lanterna.terminal.MouseCaptureMode;
 import com.ricky.thyme.ui.widgets.Dock;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,7 +29,7 @@ public final class Shell {
     }
 
     public Shell(Page dashboard, Page containers) {
-        this(new PageRegistry(java.util.List.of(
+        this(new PageRegistry(List.of(
                 new PageRegistry.Entry("overview", dashboard),
                 new PageRegistry.Entry("containers", containers))));
     }
@@ -196,7 +197,7 @@ public final class Shell {
     private void drawHelpOverlay(TextGraphics g, TerminalSize size) {
         int termW = size.getColumns();
         int termH = size.getRows();
-        java.util.List<String> lines = new java.util.ArrayList<>();
+        List<String> lines = new ArrayList<>();
         lines.add("Global Navigation:");
         lines.add("  1..2          Switch view (Overview, Containers)");
         lines.add("  Tab           Cycle next view");
@@ -205,7 +206,7 @@ public final class Shell {
         lines.add("  Esc           Close overlay / return to root view");
         lines.add("");
         lines.add(registry.active().title() + " Shortcuts:");
-        java.util.List<String> contextual = registry.active().helpLines();
+        List<String> contextual = registry.active().helpLines();
         if (contextual.isEmpty()) {
             lines.add("  No page-specific shortcuts.");
         } else {

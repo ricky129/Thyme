@@ -27,12 +27,11 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Container icons converted from Simple Icons SVGs into 6x3 character sprites.
  *
- * <p>Converted sprites are kept in memory and in a JSON file, so icons known at
- * deploy time are available immediately and new containers are converted later
- * by {@link #sync(List)}. Slugs that cannot be fetched are remembered for 24
- * hours so they are not requested again on every pass.</p>
+ * <p>
+ * Converted sprites are kept in memory and in a JSON file, so icons known at deploy time are available immediately and new containers are converted later by {@link #sync(List)}. Slugs that cannot be fetched are remembered for 24 hours so they are not requested again on every pass.</p>
  */
 public final class ContainerIconCache {
+
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final long MISSING_TTL_SECONDS = Duration.ofHours(24).toSeconds();
     private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(3);
@@ -58,20 +57,30 @@ public final class ContainerIconCache {
             Map.entry("forgejo", "gitea"),
             Map.entry("java", "openjdk"));
 
-    /** Placeholder cube shown while a container has no matching icon. */
+    /**
+     * Placeholder cube shown while a container has no matching icon.
+     */
     public static final Icon PLACEHOLDER = placeholder();
 
-    /** A resolved sprite. */
+    /**
+     * A resolved sprite.
+     */
     public record Icon(String slug, boolean placeholder, String[] brailleRows, String[] blockRows) {
-        /** The three sprite rows for the given terminal capability. */
+
+        /**
+         * The three sprite rows for the given terminal capability.
+         */
         public String[] rows(boolean braille) {
             return braille ? brailleRows : blockRows;
         }
     }
 
-    /** Source of SVG documents, injectable so tests never touch the network. */
+    /**
+     * Source of SVG documents, injectable so tests never touch the network.
+     */
     @FunctionalInterface
     public interface SvgFetcher {
+
         Optional<String> fetch(String slug);
     }
 
@@ -86,7 +95,9 @@ public final class ContainerIconCache {
         load();
     }
 
-    /** Disk-backed cache that fetches from the Simple Icons CDN. */
+    /**
+     * Disk-backed cache that fetches from the Simple Icons CDN.
+     */
     public static ContainerIconCache defaultCache() {
         String configured = System.getenv("THYME_ICON_CACHE");
         Path file = configured == null || configured.isBlank()
@@ -96,7 +107,9 @@ public final class ContainerIconCache {
         return new ContainerIconCache(file, httpFetcher());
     }
 
-    /** Cache that never touches the disk or the network. */
+    /**
+     * Cache that never touches the disk or the network.
+     */
     public static ContainerIconCache inMemory() {
         return new ContainerIconCache(null, slug -> Optional.empty());
     }
@@ -143,8 +156,9 @@ public final class ContainerIconCache {
     // ------------------------------------------------------------------
     // Slug resolution
     // ------------------------------------------------------------------
-
-    /** Slugs to try for a container, best match first. */
+    /**
+     * Slugs to try for a container, best match first.
+     */
     public static List<String> candidateSlugs(ContainerSnapshot container) {
         Set<String> slugs = new LinkedHashSet<>();
         String label = container.icon();
@@ -212,8 +226,9 @@ public final class ContainerIconCache {
     // ------------------------------------------------------------------
     // Lookup and sync
     // ------------------------------------------------------------------
-
-    /** The cached icon for a container, or {@link #PLACEHOLDER}. */
+    /**
+     * The cached icon for a container, or {@link #PLACEHOLDER}.
+     */
     public Icon resolve(ContainerSnapshot container) {
         for (String slug : candidateSlugs(container)) {
             Icon icon = icons.get(slug);
@@ -224,7 +239,9 @@ public final class ContainerIconCache {
         return PLACEHOLDER;
     }
 
-    /** Whether {@link #sync(List)} could still find an icon for some container. */
+    /**
+     * Whether {@link #sync(List)} could still find an icon for some container.
+     */
     public boolean needsSync(List<ContainerSnapshot> containers) {
         for (ContainerSnapshot container : containers) {
             if (resolve(container) == PLACEHOLDER && hasFetchableSlug(container)) {
@@ -285,7 +302,6 @@ public final class ContainerIconCache {
     // ------------------------------------------------------------------
     // Persistence
     // ------------------------------------------------------------------
-
     private void load() {
         if (cacheFile == null || !Files.isRegularFile(cacheFile)) {
             return;
@@ -298,7 +314,7 @@ public final class ContainerIconCache {
                 Map.Entry<String, JsonNode> entry = fields.next();
                 String[] braille = rows(entry.getValue().path("braille"));
                 String[] block = rows(entry.getValue().path("block"));
-                if (braille != null && block != null) {
+                if (braille.length == 3 && block.length == 3) {
                     icons.put(entry.getKey(), new Icon(entry.getKey(), false, braille, block));
                 }
             }
@@ -315,13 +331,13 @@ public final class ContainerIconCache {
 
     private static String[] rows(JsonNode node) {
         if (!node.isArray() || node.size() != 3) {
-            return null;
+            return new String[0];
         }
         String[] rows = new String[3];
         for (int index = 0; index < 3; index++) {
             rows[index] = node.get(index).asText("");
             if (rows[index].length() != 6) {
-                return null;
+                return new String[0];
             }
         }
         return rows;

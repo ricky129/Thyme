@@ -68,12 +68,12 @@ class ContainerProviderTest {
                 + "{}").getBytes(StandardCharsets.ISO_8859_1);
         assertEquals("{}", UnixSocketDockerClient.parseResponse(contentLengthRaw).bodyString());
 
-        byte[] noContentRaw = ("HTTP/1.1 204 No Content\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1);
+        byte[] noContentRaw = "HTTP/1.1 204 No Content\r\n\r\n".getBytes(StandardCharsets.ISO_8859_1);
         IDockerEngineClient.Response noContent = UnixSocketDockerClient.parseResponse(noContentRaw);
         assertEquals(204, noContent.statusCode());
         assertEquals(0, noContent.body().length);
 
-        byte[] truncatedChunk = ("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhi")
+        byte[] truncatedChunk = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhi"
                 .getBytes(StandardCharsets.ISO_8859_1);
         assertThrows(IOException.class, () -> UnixSocketDockerClient.parseResponse(truncatedChunk));
     }
@@ -215,19 +215,19 @@ class ContainerProviderTest {
 
         IDockerEngineClient fakeClient = (method, path) -> {
             calls.add(method + " " + path);
-            if ("POST".equals(method) && path.equals("/containers/" + RUNNING_ID + "/stop"))
+            if ("POST".equals(method) && ("/containers/" + RUNNING_ID + "/stop").equals(path))
                 return json(204, "");
-            if ("POST".equals(method) && path.equals("/containers/" + STOPPED_ID + "/start"))
+            if ("POST".equals(method) && ("/containers/" + STOPPED_ID + "/start").equals(path))
                 return json(304, "");
-            if ("POST".equals(method) && path.equals("/containers/" + RUNNING_ID + "/restart"))
+            if ("POST".equals(method) && ("/containers/" + RUNNING_ID + "/restart").equals(path))
                 return json(204, "");
-            if ("GET".equals(method) && path.equals("/containers/" + RUNNING_ID + "/json"))
+            if ("GET".equals(method) && ("/containers/" + RUNNING_ID + "/json").equals(path))
                 return json(200, "{\"Config\":{\"Tty\":false}}");
-            if ("GET".equals(method) && path.equals("/containers/" + RUNNING_ID + "/logs?stdout=1&stderr=1&timestamps=1&tail=200"))
+            if ("GET".equals(method) && ("/containers/" + RUNNING_ID + "/logs?stdout=1&stderr=1&timestamps=1&tail=200").equals(path))
                 return new IDockerEngineClient.Response(200, Map.of(), muxedLogs);
-            if ("GET".equals(method) && path.equals("/containers/" + STOPPED_ID + "/json"))
+            if ("GET".equals(method) && ("/containers/" + STOPPED_ID + "/json").equals(path))
                 return json(200, "{\"Config\":{\"Tty\":true}}");
-            if ("GET".equals(method) && path.equals("/containers/" + STOPPED_ID + "/logs?stdout=1&stderr=1&timestamps=1&tail=200"))
+            if ("GET".equals(method) && ("/containers/" + STOPPED_ID + "/logs?stdout=1&stderr=1&timestamps=1&tail=200").equals(path))
                 return json(200, "2026-01-01T00:00:00Z tty raw line\n");
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };

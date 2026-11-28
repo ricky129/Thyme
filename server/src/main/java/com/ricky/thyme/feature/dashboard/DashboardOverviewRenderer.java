@@ -1320,31 +1320,29 @@ public final class DashboardOverviewRenderer {
         String arrow = " ›";
         String trailing = " ";
         TextColor labelColor = selected ? Theme.ACCENT : Theme.INK_SECONDARY;
-        for (String sep : new String[]{" · ", " "}) {
-            int length = prefix.length() + label.length() + sep.length() + valueText.length()
-                    + sep.length() + secondaryText.length() + arrow.length() + trailing.length();
-            if (length > budget) {
-                continue;
-            }
-            int col = x + 2;
-            Theme.put(graphics, col, y, prefix.length(), prefix, labelColor, true);
-            col += prefix.length();
-            Theme.put(graphics, col, y, label.length(), label, labelColor, true);
-            col += label.length();
-            Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
-            col += sep.length();
-            Theme.put(graphics, col, y, valueText.length(), valueText, valueColor, true);
-            col += valueText.length();
-            Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
-            col += sep.length();
-            Theme.put(graphics, col, y, secondaryText.length(), secondaryText, secondaryColor, true);
-            col += secondaryText.length();
-            Theme.put(graphics, col, y, arrow.length(), arrow,
-                    selected ? Theme.ACCENT : Theme.INK_MUTED, selected);
+        int baseLength = prefix.length() + label.length() + valueText.length()
+                + secondaryText.length() + arrow.length() + trailing.length();
+        if (baseLength + 2 > budget) {
+            String compact = prefix + label + " " + valueText + " " + secondaryText + arrow + trailing;
+            Theme.put(graphics, x + 2, y, budget, Theme.clipToWidth(compact, budget), labelColor, true);
             return;
         }
-        String compact = prefix + label + " " + valueText + " " + secondaryText + arrow + trailing;
-        Theme.put(graphics, x + 2, y, budget, Theme.clipToWidth(compact, budget), labelColor, true);
+        String sep = baseLength + 6 <= budget ? " · " : " ";
+        int col = x + 2;
+        Theme.put(graphics, col, y, prefix.length(), prefix, labelColor, true);
+        col += prefix.length();
+        Theme.put(graphics, col, y, label.length(), label, labelColor, true);
+        col += label.length();
+        Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
+        col += sep.length();
+        Theme.put(graphics, col, y, valueText.length(), valueText, valueColor, true);
+        col += valueText.length();
+        Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
+        col += sep.length();
+        Theme.put(graphics, col, y, secondaryText.length(), secondaryText, secondaryColor, true);
+        col += secondaryText.length();
+        Theme.put(graphics, col, y, arrow.length(), arrow,
+                selected ? Theme.ACCENT : Theme.INK_MUTED, selected);
     }
 
     private static void drawMoreFilesystemsTile(TextGraphics graphics, TileRect tile,
