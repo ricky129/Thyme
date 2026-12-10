@@ -221,15 +221,15 @@ public final class Shell {
                 lines, 0, "Esc / ? close");
     }
 
-    boolean isHelpActive() {
+    boolean TisHelpActive() {
         return helpActive.get();
     }
 
-    boolean testHandleKey(KeyStroke key, java.util.concurrent.Executor background) {
+    boolean ThandleKey(KeyStroke key, java.util.concurrent.Executor background) {
         return handleKey(key, background);
     }
 
-    boolean testHandleKey(KeyStroke key, java.util.concurrent.Executor background, TerminalSize size) {
+    boolean ThandleKey(KeyStroke key, java.util.concurrent.Executor background, TerminalSize size) {
         lastTerminalSize = size;
         return handleKey(key, background);
     }

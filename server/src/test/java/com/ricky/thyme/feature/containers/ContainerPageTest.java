@@ -45,7 +45,7 @@ class ContainerPageTest {
     }
 
     private record StubProvider(
-            Callable<List<ContainerSnapshot>> lister,
+            Callable<List<RContainerSnapshot>> lister,
             Function<String, String> logger,
             ContainerAction actor) implements IContainerProvider {
 
@@ -56,7 +56,7 @@ class ContainerPageTest {
         }
 
         @Override
-        public List<ContainerSnapshot> list() throws IOException, InterruptedException {
+        public List<RContainerSnapshot> list() throws IOException, InterruptedException {
             try {
                 return lister.call();
             } catch (IOException | InterruptedException | RuntimeException e) {
@@ -89,17 +89,17 @@ class ContainerPageTest {
 
     @Test
     void rendersResponsiveContainerPageSnapshots() throws IOException {
-        List<ContainerSnapshot> sampleList = List.of(
-                new ContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+        List<RContainerSnapshot> sampleList = List.of(
+                new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
                         "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB / 1GiB",
                         "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
-                new ContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
+                new RContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
                         "Exited (0) 2h ago", "2 hours", 3, 0, "n/a", "0B / 1GiB",
                         "0%", "0B / 0B", "0B / 0B", "0")
         );
 
         IContainerProvider dummyProvider = StubProvider.noop();
-        ContainerPage page = new ContainerPage(dummyProvider);
+        ContainerPage page = ContainerPage.Tcreate(dummyProvider);
         injectContainers(page, sampleList);
 
         for (TerminalSize size : SIZES) {
@@ -120,11 +120,11 @@ class ContainerPageTest {
 
     @Test
     void rendersDetailWithAutoLoadedLogsAndExpandableLines() throws IOException {
-        List<ContainerSnapshot> sampleList = List.of(
-                new ContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+        List<RContainerSnapshot> sampleList = List.of(
+                new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
                         "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB / 1GiB",
                         "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
-                new ContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
+                new RContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
                         "Exited (0) 2h ago", "2 hours", 3, 0, "n/a", "0B / 1GiB",
                         "0%", "0B / 0B", "0B / 0B", "0")
         );
@@ -137,7 +137,7 @@ class ContainerPageTest {
         IContainerProvider dummyProvider = new StubProvider(List::of, id -> mockLogs, (action, id) -> {
             // no-op
         });
-        ContainerPage page = new ContainerPage(dummyProvider);
+        ContainerPage page = ContainerPage.Tcreate(dummyProvider);
         page.onShow(Runnable::run);
         injectContainers(page, sampleList);
 
@@ -192,18 +192,18 @@ class ContainerPageTest {
 
     @Test
     void handlesKeyboardNavigationAndActions() {
-        List<ContainerSnapshot> sampleList = List.of(
-                new ContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+        List<RContainerSnapshot> sampleList = List.of(
+                new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
                         "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB / 1GiB",
                         "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
-                new ContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
+                new RContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
                         "Exited (0) 2h ago", "2 hours", 3, 0, "n/a", "0B / 1GiB",
                         "0%", "0B / 0B", "0B / 0B", "0")
         );
         List<List<String>> executed = new ArrayList<>();
         IContainerProvider provider = new StubProvider(List::of, id -> "",
                 (action, id) -> executed.add(List.of(action, id)));
-        ContainerPage page = new ContainerPage(provider);
+        ContainerPage page = ContainerPage.Tcreate(provider);
         page.onShow(Runnable::run);
         injectContainers(page, sampleList);
 
@@ -224,20 +224,20 @@ class ContainerPageTest {
 
     @Test
     void filtersContainersInteractively() throws IOException {
-        List<ContainerSnapshot> sampleList = List.of(
-                new ContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+        List<RContainerSnapshot> sampleList = List.of(
+                new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
                         "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB / 1GiB",
                         "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
-                new ContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
+                new RContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
                         "Exited (0) 2h ago", "2 hours", 3, 0, "n/a", "0B / 1GiB",
                         "0%", "0B / 0B", "0B / 0B", "0"),
-                new ContainerSnapshot("112233445566", "cache-redis", "redis:7-alpine", "running",
+                new RContainerSnapshot("112233445566", "cache-redis", "redis:7-alpine", "running",
                         "Up 1 hour", "1 hour", 0, null, "0.5%", "10MiB / 1GiB",
                         "1.0%", "1kB / 1kB", "0B / 0B", "1")
         );
 
         IContainerProvider dummyProvider = StubProvider.noop();
-        ContainerPage page = new ContainerPage(dummyProvider);
+        ContainerPage page = ContainerPage.Tcreate(dummyProvider);
         injectContainers(page, sampleList);
 
         // Press '/' to start filtering
@@ -265,10 +265,10 @@ class ContainerPageTest {
         return String.format("%012x", n + 1);
     }
 
-    private static List<ContainerSnapshot> many(int count) {
-        List<ContainerSnapshot> list = new ArrayList<>();
+    private static List<RContainerSnapshot> many(int count) {
+        List<RContainerSnapshot> list = new ArrayList<>();
         for (int index = 0; index < count; index++) {
-            list.add(new ContainerSnapshot(id(index), "svc-" + index, "acme/svc" + index,
+            list.add(new RContainerSnapshot(id(index), "svc-" + index, "acme/svc" + index,
                     index % 3 == 2 ? "exited" : "running", "Up", "1h", index % 4, null,
                     "1.0%", "10MiB / 1GiB", "1%", "0B / 0B", "0B / 0B", "1"));
         }
@@ -311,7 +311,7 @@ class ContainerPageTest {
 
     @Test
     void navigatesTheCardGridInTwoDimensions() throws IOException {
-        ContainerPage page = new ContainerPage(StubProvider.noop());
+        ContainerPage page = ContainerPage.Tcreate(StubProvider.noop());
         injectContainers(page, many(7));
         TerminalSize size = new TerminalSize(120, 35);
         writeSnapshot("containers-grid", size, page);
@@ -338,7 +338,7 @@ class ContainerPageTest {
 
     @Test
     void scrollsTheGridToKeepTheSelectionVisible() throws IOException {
-        ContainerPage page = new ContainerPage(StubProvider.noop());
+        ContainerPage page = ContainerPage.Tcreate(StubProvider.noop());
         injectContainers(page, many(40));
         TerminalSize size = new TerminalSize(80, 24);
         writeSnapshot("containers-scroll", size, page);
@@ -355,7 +355,7 @@ class ContainerPageTest {
 
     @Test
     void mouseClickOpensACardAndClickingOutsideOrOnTheBorderClosesIt() throws IOException {
-        ContainerPage page = new ContainerPage(StubProvider.noop());
+        ContainerPage page = ContainerPage.Tcreate(StubProvider.noop());
         page.onShow(Runnable::run);
         injectContainers(page, many(3));
         TerminalSize size = new TerminalSize(120, 35);
@@ -394,14 +394,14 @@ class ContainerPageTest {
     void convertsIconsForNewContainersWhileRunning() throws IOException {
         String svg = "<svg viewBox=\"0 0 24 24\"><path d=\"M0 0h24v24H0z\"/></svg>";
         List<String> fetched = new ArrayList<>();
-        ContainerIconCache cache = new ContainerIconCache(directory.resolve("icons.json"), slug -> {
+        ContainerIconCache cache = ContainerIconCache.Tcreate(directory.resolve("icons.json"), slug -> {
             fetched.add(slug);
             return "nginx".equals(slug) || "redis".equals(slug) ? Optional.of(svg) : Optional.empty();
         });
-        AtomicReference<List<ContainerSnapshot>> docker = new AtomicReference<>(List.of(
-                new ContainerSnapshot(id(0), "web", "nginx:alpine", "running", "Up", "1h", 0,
+        AtomicReference<List<RContainerSnapshot>> docker = new AtomicReference<>(List.of(
+                new RContainerSnapshot(id(0), "web", "nginx:alpine", "running", "Up", "1h", 0,
                         null, "1%", "1MiB", "1%", "0B", "0B", "1"),
-                new ContainerSnapshot(id(1), "mystery", "acme/mystery", "running", "Up", "1h", 0,
+                new RContainerSnapshot(id(1), "mystery", "acme/mystery", "running", "Up", "1h", 0,
                         null, "1%", "1MiB", "1%", "0B", "0B", "1")));
         IContainerProvider provider = new StubProvider(docker::get, id -> "", (action, id) -> {
             // no-op
@@ -417,8 +417,8 @@ class ContainerPageTest {
         assertTrue(text.contains("⣿⣿⣿⣿⣿⣿") || text.contains("██████"), "converted icon is drawn");
 
         // A container started later is converted by the next refresh.
-        List<ContainerSnapshot> grown = new ArrayList<>(docker.get());
-        grown.add(new ContainerSnapshot(id(2), "cache", "redis:7", "running", "Up", "1h", 0,
+        List<RContainerSnapshot> grown = new ArrayList<>(docker.get());
+        grown.add(new RContainerSnapshot(id(2), "cache", "redis:7", "running", "Up", "1h", 0,
                 null, "1%", "1MiB", "1%", "0B", "0B", "1"));
         docker.set(grown);
         fetched.clear();
@@ -430,17 +430,17 @@ class ContainerPageTest {
 
     @Test
     void keepsSameContainerSelectedAcrossStopAndImmediateStartInDetail() throws IOException {
-        List<ContainerSnapshot> state = new ArrayList<>(List.of(
-                new ContainerSnapshot(RUNNING_ID, "alpha", "nginx:alpine", "running",
+        List<RContainerSnapshot> state = new ArrayList<>(List.of(
+                new RContainerSnapshot(RUNNING_ID, "alpha", "nginx:alpine", "running",
                         "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB",
                         "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
-                new ContainerSnapshot(STOPPED_ID, "zeta", "postgres:16", "running",
+                new RContainerSnapshot(STOPPED_ID, "zeta", "postgres:16", "running",
                         "Up 2 hours", "2 hours", 0, null, "0.5%", "20MiB",
                         "2.0%", "1kB / 1kB", "0B / 0B", "2")));
         List<List<String>> executed = new ArrayList<>();
         IContainerProvider provider = new StubProvider(
                 () -> {
-                    List<ContainerSnapshot> sorted = new ArrayList<>(state);
+                    List<RContainerSnapshot> sorted = new ArrayList<>(state);
                     sorted.sort((left, right) -> {
                         int order = Boolean.compare(
                                 !"running".equalsIgnoreCase(left.state()),
@@ -454,9 +454,9 @@ class ContainerPageTest {
                     executed.add(List.of(action, id));
                     boolean nowRunning = "start".equals(action);
                     for (int i = 0; i < state.size(); i++) {
-                        ContainerSnapshot item = state.get(i);
+                        RContainerSnapshot item = state.get(i);
                         if (id.equals(item.id())) {
-                            state.set(i, new ContainerSnapshot(
+                            state.set(i, new RContainerSnapshot(
                                     item.id(), item.name(), item.image(),
                                     nowRunning ? "running" : "exited",
                                     nowRunning ? "Up" : "Exited",
@@ -467,7 +467,7 @@ class ContainerPageTest {
                     }
                 });
 
-        ContainerPage page = new ContainerPage(provider);
+        ContainerPage page = ContainerPage.Tcreate(provider);
         page.onShow(Runnable::run);
         assertEquals("alpha", textContainerName(page));
 
@@ -496,14 +496,14 @@ class ContainerPageTest {
                           2026-11-28T10:00:01Z error: database connection failed
                           """;
         IContainerProvider provider = new StubProvider(
-                () -> List.of(new ContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+                () -> List.of(new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
                         "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB",
                         "4.4%", "12kB / 45kB", "1.2MB / 0B", "4")),
                 id -> mockLogs,
                 (action, id) -> {
                     // no-op
                 });
-        ContainerPage page = new ContainerPage(provider);
+        ContainerPage page = ContainerPage.Tcreate(provider);
         page.onShow(Runnable::run);
         page.handleKey(new KeyStroke(KeyType.Enter));
 
@@ -535,12 +535,12 @@ class ContainerPageTest {
     }
 
     private static String textContainerName(ContainerPage page) {
-        ContainerSnapshot c = page.selectedContainer();
+        RContainerSnapshot c = page.selectedContainer();
         return c != null ? c.name() : null;
     }
 
-    private static void injectContainers(ContainerPage page, List<ContainerSnapshot> list) {
-        page.setContainers(list);
+    private static void injectContainers(ContainerPage page, List<RContainerSnapshot> list) {
+        page.TsetContainers(list);
     }
 
     private static void writeSnapshot(String prefix, TerminalSize size, ContainerPage page) throws IOException {

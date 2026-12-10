@@ -25,7 +25,7 @@ public final class ServiceProvider {
         return value.asText();
     }
 
-    public List<ServiceSnapshot> list() throws IOException, InterruptedException {
+    public List<RServiceSnapshot> list() throws IOException, InterruptedException {
         var result = runner.run(
                 List.of("systemctl", "list-units", "--type=service", "--all", "--no-pager", "--output=json"),
                 TIMEOUT);
@@ -34,11 +34,11 @@ public final class ServiceProvider {
         JsonNode root = MAPPER.readTree(result.stdout());
         if (root == null || !root.isArray())
             throw new IOException("systemctl output is not a JSON array");
-        List<ServiceSnapshot> services = new ArrayList<>();
+        List<RServiceSnapshot> services = new ArrayList<>();
         for (JsonNode service : root) {
             if (!service.isObject())
                 throw new IOException("systemctl record is not a JSON object");
-            services.add(new ServiceSnapshot(
+            services.add(new RServiceSnapshot(
                     text(service, "unit"),
                     text(service, "load"),
                     text(service, "active"),

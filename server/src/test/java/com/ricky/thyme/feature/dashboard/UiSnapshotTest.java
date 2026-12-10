@@ -8,10 +8,10 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
-import com.ricky.thyme.feature.cpu.CpuSnapshot;
-import com.ricky.thyme.feature.disk.DiskSnapshot;
-import com.ricky.thyme.feature.host.HostSnapshot;
-import com.ricky.thyme.feature.memory.MemorySnapshot;
+import com.ricky.thyme.feature.cpu.RCpuSnapshot;
+import com.ricky.thyme.feature.disk.RDiskSnapshot;
+import com.ricky.thyme.feature.host.RHostSnapshot;
+import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import java.io.IOException;
@@ -30,7 +30,7 @@ class UiSnapshotTest {
 
     @Test
     void writesOverviewAndDetailSnapshotsAtAllSupportedSizes() throws IOException {
-        DashboardSnapshot snapshot = snapshot();
+        RDashboardSnapshot snapshot = snapshot();
         TimeSeriesBuffer cpu = history(42, 900);
         TimeSeriesBuffer memory = history(68, 900);
         TimeSeriesBuffer temperature = history(54, 900);
@@ -42,10 +42,10 @@ class UiSnapshotTest {
 
         for (TerminalSize size : SIZES) {
             writeSnapshot("overview", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
                             temperature, gpu, disk, events, null, 0, false));
             writeSnapshot("detail", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
                             temperature, gpu, disk, events, null, 0, true,
                             TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 899, false, true));
         }
@@ -74,13 +74,13 @@ class UiSnapshotTest {
 
     @Test
     void writesPerCoreSnapshotsWithOneGraphPerCore() throws IOException {
-        DashboardSnapshot snapshot = snapshotWithCores();
+        RDashboardSnapshot snapshot = snapshotWithCores();
         List<TimeSeriesBuffer> cores = List.of(history(10, 900), history(20, 900),
                 history(30, 900), history(40, 900));
         int[] cursors = {89, -1, 50, -1};
         for (TerminalSize size : SIZES) {
             writeSnapshot("per-core", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
+                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
                             history(25, 18), history(68, 900), history(5, 900), history(54, 900),
                             history(12, 900), history(3.5, 900), new EventLogBuffer(), null,
                             0, true, TimeSeriesBuffer.Range.ONE_HOUR, 17, true, true,
@@ -100,9 +100,9 @@ class UiSnapshotTest {
     @Test
     void rendersUsedAndSwapSeriesInRamDetail() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
-        DashboardSnapshot snapshot = snapshot();
+        RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
+                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
                         history(42, 900), history(68, 150), history(12, 150),
                         history(54, 900), history(12, 900), history(3.5, 900),
                         new EventLogBuffer(), null, 1, true,
@@ -117,9 +117,9 @@ class UiSnapshotTest {
     @Test
     void hidesSwapDashesWhenSwapUsageIsZero() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
-        DashboardSnapshot snapshot = snapshot();
+        RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail-zero-swap", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
+                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
                         history(42, 900), history(68, 150), flatHistory(0, 150),
                         history(54, 900), history(12, 900), history(3.5, 900),
                         new EventLogBuffer(), null, 1, true,
@@ -134,9 +134,9 @@ class UiSnapshotTest {
     @Test
     void drawsSwapDownToZeroBeforeHidingIt() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
-        DashboardSnapshot snapshot = snapshot();
+        RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail-swap-drop", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
+                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
                         history(42, 900), history(68, 150), swapDropHistory(150),
                         history(54, 900), history(12, 900), history(3.5, 900),
                         new EventLogBuffer(), null, 1, true,
@@ -151,8 +151,8 @@ class UiSnapshotTest {
 
     @Test
     void writesFilesystemOverviewAndDiskDetailSnapshots() throws IOException {
-        DashboardSnapshot snapshot = snapshotWithFilesystems();
-        List<FilesystemSeries> filesystems = filesystemSeries(snapshot);
+        RDashboardSnapshot snapshot = snapshotWithFilesystems();
+        List<RFilesystemSeries> filesystems = filesystemSeries(snapshot);
         TimeSeriesBuffer cpu = history(42, 900);
         TimeSeriesBuffer memory = history(68, 900);
         TimeSeriesBuffer temperature = history(54, 900);
@@ -161,22 +161,22 @@ class UiSnapshotTest {
         TimeSeriesBuffer swap = history(5, 900);
         for (TerminalSize size : SIZES) {
             writeSnapshot("filesystem-overview", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
                             swap, temperature, gpu, disk, new EventLogBuffer(), null, 0, false,
                             TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true,
                             List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false));
             writeSnapshot("disk-detail", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
                             swap, temperature, gpu, disk, new EventLogBuffer(), null,
-                            OverviewCard.SYSTEM_CARD_COUNT, true,
+                            ROverviewCard.SYSTEM_CARD_COUNT, true,
                             TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
                             List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false,
                             false, "", 1));
         }
         writeSnapshot("disk-detail-write", new TerminalSize(120, 35), (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot, cpu, memory,
+                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
                         swap, temperature, gpu, disk, new EventLogBuffer(), null,
-                        OverviewCard.SYSTEM_CARD_COUNT, true,
+                        ROverviewCard.SYSTEM_CARD_COUNT, true,
                         TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
                         List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, true,
                         false, "", 1));
@@ -198,12 +198,12 @@ class UiSnapshotTest {
 
     @Test
     void writesTwoFilesystemOverviewOtherDisksAndNetworkSnapshots() throws IOException {
-        DashboardSnapshot snapshot = snapshotWithFilesystems();
-        List<FilesystemSeries> filesystems = filesystemSeries(snapshot);
+        RDashboardSnapshot snapshot = snapshotWithFilesystems();
+        List<RFilesystemSeries> filesystems = filesystemSeries(snapshot);
         TimeSeriesBuffer swap = history(5, 900);
-        DiskSnapshot twoDisks = new DiskSnapshot(List.of(),
+        RDiskSnapshot twoDisks = new RDiskSnapshot(List.of(),
                 snapshot.disk().filesystems().subList(0, 2));
-        DashboardSnapshot twoSnapshot = new DashboardSnapshot(snapshot.sampledAt(), snapshot.cpu(),
+        RDashboardSnapshot twoSnapshot = new RDashboardSnapshot(snapshot.sampledAt(), snapshot.cpu(),
                 snapshot.memory(), null, twoDisks, List.of(), Map.of(), host());
         for (TerminalSize size : SIZES) {
             writeSnapshot("two-filesystems", size, (graphics, terminalSize) ->
@@ -257,7 +257,7 @@ class UiSnapshotTest {
     void keepsSingleDiskTotalCardWhenNoFilesystemsExist() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
         writeSnapshot("disk-total-fallback", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot(),
+                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot(),
                         history(42, 900), history(68, 900), history(54, 900), history(12, 900),
                         history(3.5, 900), new EventLogBuffer(), null, 0, false));
         String text = Files.readString(
@@ -266,48 +266,48 @@ class UiSnapshotTest {
         assertEquals(1, occurrences(text, "Disk I/O"));
     }
 
-    private static DashboardSnapshot snapshot() {
-        CpuSnapshot cpu = new CpuSnapshot("fixture cpu", "x86_64", 1, 42.0, 54.0,
-                List.of(new CpuSnapshot.Core(0, 42.0, 2_000_000_000L)));
-        return new DashboardSnapshot(Instant.parse("2026-01-01T12:00:00Z"), cpu,
-                new MemorySnapshot(68L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024,
+    private static RDashboardSnapshot snapshot() {
+        RCpuSnapshot cpu = new RCpuSnapshot("fixture cpu", "x86_64", 1, 42.0, 54.0,
+                List.of(new RCpuSnapshot.Core(0, 42.0, 2_000_000_000L)));
+        return new RDashboardSnapshot(Instant.parse("2026-01-01T12:00:00Z"), cpu,
+                new RMemorySnapshot(68L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024,
                         1L * 1024 * 1024 * 1024, 0), null, null, List.of(), Map.of(),
                 host());
     }
 
-    private static HostSnapshot host() {
-        return new HostSnapshot("myserver", 12L * 86400 + 4 * 3600);
+    private static RHostSnapshot host() {
+        return new RHostSnapshot("myserver", 12L * 86400 + 4 * 3600);
     }
 
-    private static DashboardSnapshot snapshotWithFilesystems() {
-        List<DiskSnapshot.Filesystem> filesystems = List.of(
+    private static RDashboardSnapshot snapshotWithFilesystems() {
+        List<RDiskSnapshot.Filesystem> filesystems = List.of(
                 filesystem("/", "ext4", "/dev/nvme0n1p2", 120, 480, 1.2, 0.8, 12.0),
                 filesystem("/home", "ext4", "/dev/nvme0n1p3", 210, 720, 2.4, 0.4, 18.0),
                 filesystem("/media/usb", "vfat", "/dev/sda1", 8, 32, 0.1, 0.2, 1.0));
-        DiskSnapshot disk = new DiskSnapshot(
-                List.of(new DiskSnapshot.Device("nvme0n1", 1_000L * 1024 * 1024 * 1024,
+        RDiskSnapshot disk = new RDiskSnapshot(
+                List.of(new RDiskSnapshot.Device("nvme0n1", 1_000L * 1024 * 1024 * 1024,
                         3.7 * 1024 * 1024, 1.4 * 1024 * 1024, 10.0, 20.0, 24.0, 0.2, 0.4)),
                 filesystems);
-        CpuSnapshot cpu = new CpuSnapshot("fixture cpu", "x86_64", 1, 42.0, 54.0,
-                List.of(new CpuSnapshot.Core(0, 42.0, 2_000_000_000L)));
-        return new DashboardSnapshot(Instant.parse("2026-01-01T12:00:00Z"), cpu,
-                new MemorySnapshot(68L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024,
+        RCpuSnapshot cpu = new RCpuSnapshot("fixture cpu", "x86_64", 1, 42.0, 54.0,
+                List.of(new RCpuSnapshot.Core(0, 42.0, 2_000_000_000L)));
+        return new RDashboardSnapshot(Instant.parse("2026-01-01T12:00:00Z"), cpu,
+                new RMemorySnapshot(68L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024,
                         1L * 1024 * 1024 * 1024, 0), null, disk, List.of(), Map.of(), host());
     }
 
-    private static DiskSnapshot.Filesystem filesystem(String mountPoint, String type, String source,
+    private static RDiskSnapshot.Filesystem filesystem(String mountPoint, String type, String source,
             long usedGib, long totalGib, double readMib, double writeMib, double utilization) {
         long total = totalGib * 1024 * 1024 * 1024;
         long used = usedGib * 1024 * 1024 * 1024;
-        return new DiskSnapshot.Filesystem(source, mountPoint, type, total, total - used, used,
+        return new RDiskSnapshot.Filesystem(source, mountPoint, type, total, total - used, used,
                 List.of(source.replace("/dev/", "")), readMib * 1024 * 1024,
                 writeMib * 1024 * 1024, utilization, 0.2, 0.3);
     }
 
-    private static List<FilesystemSeries> filesystemSeries(DashboardSnapshot snapshot) {
-        List<FilesystemSeries> series = new java.util.ArrayList<>();
-        for (DiskSnapshot.Filesystem filesystem : snapshot.disk().filesystems()) {
-            series.add(FilesystemSeries.from(filesystem,
+    private static List<RFilesystemSeries> filesystemSeries(RDashboardSnapshot snapshot) {
+        List<RFilesystemSeries> series = new java.util.ArrayList<>();
+        for (RDiskSnapshot.Filesystem filesystem : snapshot.disk().filesystems()) {
+            series.add(RFilesystemSeries.from(filesystem,
                     history(filesystem.readBytesPerSecond() / (1024 * 1024), 900),
                     history(filesystem.writeBytesPerSecond() / (1024 * 1024), 900)));
         }
@@ -326,14 +326,14 @@ class UiSnapshotTest {
         return count;
     }
 
-    private static DashboardSnapshot snapshotWithCores() {
-        CpuSnapshot cpu = new CpuSnapshot("fixture cpu", "x86_64", 4, 25.0, 54.0,
-                List.of(new CpuSnapshot.Core(0, 10.0, 2_000_000_000L),
-                        new CpuSnapshot.Core(1, 20.0, 2_000_000_000L),
-                        new CpuSnapshot.Core(2, 30.0, 2_000_000_000L),
-                        new CpuSnapshot.Core(3, 40.0, 2_000_000_000L)));
-        return new DashboardSnapshot(Instant.parse("2026-01-01T12:00:00Z"), cpu,
-                new MemorySnapshot(68L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024,
+    private static RDashboardSnapshot snapshotWithCores() {
+        RCpuSnapshot cpu = new RCpuSnapshot("fixture cpu", "x86_64", 4, 25.0, 54.0,
+                List.of(new RCpuSnapshot.Core(0, 10.0, 2_000_000_000L),
+                        new RCpuSnapshot.Core(1, 20.0, 2_000_000_000L),
+                        new RCpuSnapshot.Core(2, 30.0, 2_000_000_000L),
+                        new RCpuSnapshot.Core(3, 40.0, 2_000_000_000L)));
+        return new RDashboardSnapshot(Instant.parse("2026-01-01T12:00:00Z"), cpu,
+                new RMemorySnapshot(68L * 1024 * 1024 * 1024, 16L * 1024 * 1024 * 1024,
                         1L * 1024 * 1024 * 1024, 0), null, null, List.of(), Map.of(), host());
     }
 

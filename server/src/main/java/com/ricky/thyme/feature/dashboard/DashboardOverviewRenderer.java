@@ -4,11 +4,11 @@ import com.googlecode.lanterna.TerminalPosition;
 import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
-import com.ricky.thyme.feature.cpu.CpuSnapshot;
-import com.ricky.thyme.feature.disk.DiskSnapshot;
-import com.ricky.thyme.feature.gpu.GpuReading;
-import com.ricky.thyme.feature.gpu.GpuSnapshot;
-import com.ricky.thyme.feature.network.NetworkSnapshot;
+import com.ricky.thyme.feature.cpu.RCpuSnapshot;
+import com.ricky.thyme.feature.disk.RDiskSnapshot;
+import com.ricky.thyme.feature.gpu.RGpuReading;
+import com.ricky.thyme.feature.gpu.RGpuSnapshot;
+import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import com.ricky.thyme.ui.Theme;
@@ -39,10 +39,10 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview with the first KPI selected.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             EventLogBuffer eventLog, String error) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory,
                 new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                 eventLog, error, 0, false);
     }
@@ -50,10 +50,10 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview at one of the supported terminal breakpoints.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             EventLogBuffer eventLog, String error, int selectedCard) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory,
                 new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                 eventLog, error, selectedCard, false);
     }
@@ -61,13 +61,13 @@ public final class DashboardOverviewRenderer {
     /**
      * Compatibility overload for callers that only provide CPU and RAM histories.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
         cpuHistory = safeHistory(cpuHistory);
         memoryHistory = safeHistory(memoryHistory);
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory,
                 new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                 eventLog, error, selectedCard, details);
     }
@@ -75,12 +75,12 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview or the selected KPI detail overlay.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(),
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(),
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error, selectedCard, details);
     }
 
@@ -98,7 +98,7 @@ public final class DashboardOverviewRenderer {
         }
     }
 
-    static List<TileRect> computeTiles(TerminalSize size) {
+    static List<TileRect> TcomputeTiles(TerminalSize size) {
         return computeTiles(size, 5);
     }
 
@@ -150,7 +150,7 @@ public final class DashboardOverviewRenderer {
         return List.copyOf(tiles);
     }
 
-    static int hitTestTile(TerminalSize size, int col, int row) {
+    static int ThitTestTile(TerminalSize size, int col, int row) {
         return hitTestTile(size, 5, col, row);
     }
 
@@ -183,7 +183,7 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview/detail with an explicit swap history.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory,
@@ -213,12 +213,12 @@ public final class DashboardOverviewRenderer {
         }
     }
 
-    private static void drawOverview(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    private static void drawOverview(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             TimeSeriesBuffer gpuHistory, TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard,
-            List<FilesystemSeries> filesystems, String eventFilter) {
+            List<RFilesystemSeries> filesystems, String eventFilter) {
         cpuHistory = safeHistory(cpuHistory);
         memoryHistory = safeHistory(memoryHistory);
         networkRxHistory = safeHistory(networkRxHistory);
@@ -230,10 +230,10 @@ public final class DashboardOverviewRenderer {
         int width = size.getColumns();
         int height = size.getRows();
         int contentHeight = height - 3;
-        List<OverviewCard> cards = OverviewCard.cards(snapshot);
+        List<ROverviewCard> cards = ROverviewCard.cards(snapshot);
         int clampedSelected = Math.max(0, Math.min(selectedCard, cards.size() - 1));
         for (TileRect tile : computeTiles(size, cards.size())) {
-            OverviewCard card = cards.get(tile.cardIndex());
+            ROverviewCard card = cards.get(tile.cardIndex());
             drawCollageTile(graphics, tile, card, snapshot, cpuHistory, memoryHistory,
                     networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, filesystems, error,
                     tile.cardIndex() == clampedSelected);
@@ -247,13 +247,13 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and a detail overlay using the current interaction state.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details,
             TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(), networkRxHistory, gpuHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(), networkRxHistory, gpuHistory,
                 diskIoHistory, eventLog, error, selectedCard, details, range, cursor, perCore,
                 explainer, List.of(), 0, new int[0]);
     }
@@ -261,14 +261,14 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with per-core CPU histories.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
             int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
             int selectedCore, int[] coreCursors) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
                 selectedCard, details, range, cursor, perCore, explainer,
                 coreHistories, selectedCore, coreCursors, List.of(), false);
@@ -277,15 +277,15 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with per-filesystem I/O tiles.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
             int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<FilesystemSeries> filesystems,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
                 selectedCard, details, range, cursor, perCore, explainer,
                 coreHistories, selectedCore, coreCursors, filesystems,
@@ -295,15 +295,15 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with support for event log filtering.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
             int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<FilesystemSeries> filesystems,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite, boolean filteringEvents, String eventFilter) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
                 selectedCard, details, range, cursor, perCore, explainer,
                 coreHistories, selectedCore, coreCursors, filesystems,
@@ -313,13 +313,13 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay without network history.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
             int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<FilesystemSeries> filesystems,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite, boolean filteringEvents, String eventFilter,
             int selectedFilesystem) {
         draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
@@ -332,14 +332,14 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with an explicit selected filesystem index.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, DashboardSnapshot snapshot,
+    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
             int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<FilesystemSeries> filesystems,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite, boolean filteringEvents, String eventFilter,
             int selectedFilesystem) {
         filesystems = filesystems == null ? List.of() : filesystems;
@@ -372,15 +372,15 @@ public final class DashboardOverviewRenderer {
     }
 
     private static void drawDetail(TextGraphics graphics, int width, int height,
-            DashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory,
+            RDashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory,
             TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, int selectedCard,
             TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer,
             List<TimeSeriesBuffer> coreHistories, int selectedCore, int[] coreCursors,
-            List<FilesystemSeries> filesystems, boolean filesystemWrite, int selectedFilesystem) {
-        OverviewCard card = cardAt(snapshot, selectedCard);
+            List<RFilesystemSeries> filesystems, boolean filesystemWrite, int selectedFilesystem) {
+        ROverviewCard card = cardAt(snapshot, selectedCard);
         if (card.filesystem() || card.moreFilesystems()) {
             drawFilesystemDetail(graphics, width, height,
                     detailFilesystems(snapshot, filesystems, card), card,
@@ -412,7 +412,7 @@ public final class DashboardOverviewRenderer {
                 ? "       CPU: " + (perCore ? "Total  [Per-core]" : "[Total]  Per-core") + "  (Tab)"
                 : ""),
                 Theme.INK_SECONDARY);
-        if (perCore && card.kind() == OverviewCard.Kind.CPU) {
+        if (perCore && card.kind() == ROverviewCard.Kind.CPU) {
             int chartY = y + 4;
             boolean compact = overlayHeight < 20;
             int gridHeight = Math.max(3, overlayHeight - (explainer ? 13 : 10));
@@ -450,7 +450,7 @@ public final class DashboardOverviewRenderer {
         double[] swapSamples = selectedCard == 1
                 ? (swapHistory == null ? new double[0] : swapHistory.samples(range))
                 : new double[0];
-        boolean network = card.kind() == OverviewCard.Kind.NETWORK;
+        boolean network = card.kind() == ROverviewCard.Kind.NETWORK;
         double[] txSamples = network && networkTxHistory != null
                 ? networkTxHistory.samples(range) : new double[0];
         double max = selectedCard == 1
@@ -522,22 +522,22 @@ public final class DashboardOverviewRenderer {
         return width >= full.length() ? full : compact;
     }
 
-    private static OverviewCard cardAt(DashboardSnapshot snapshot, int index) {
-        List<OverviewCard> cards = OverviewCard.cards(snapshot);
+    private static ROverviewCard cardAt(RDashboardSnapshot snapshot, int index) {
+        List<ROverviewCard> cards = ROverviewCard.cards(snapshot);
         return cards.get(Math.max(0, Math.min(index, cards.size() - 1)));
     }
 
-    private static List<FilesystemSeries> detailFilesystems(DashboardSnapshot snapshot,
-            List<FilesystemSeries> filesystems, OverviewCard card) {
-        List<FilesystemSeries> result = new ArrayList<>();
+    private static List<RFilesystemSeries> detailFilesystems(RDashboardSnapshot snapshot,
+            List<RFilesystemSeries> filesystems, ROverviewCard card) {
+        List<RFilesystemSeries> result = new ArrayList<>();
         if (card.filesystem()) {
-            FilesystemSeries match = findFilesystem(filesystems, card.mountPoint());
+            RFilesystemSeries match = findFilesystem(filesystems, card.mountPoint());
             if (match != null) {
                 result.add(match);
             }
         } else {
-            for (DiskSnapshot.Filesystem overflow : OverviewCard.overflowFilesystems(snapshot)) {
-                FilesystemSeries match = findFilesystem(filesystems, overflow.mountPoint());
+            for (RDiskSnapshot.Filesystem overflow : ROverviewCard.overflowFilesystems(snapshot)) {
+                RFilesystemSeries match = findFilesystem(filesystems, overflow.mountPoint());
                 if (match != null) {
                     result.add(match);
                 }
@@ -547,9 +547,9 @@ public final class DashboardOverviewRenderer {
     }
 
     private static void drawStatsBar(TextGraphics graphics, int x, int y, int width,
-            DashboardSnapshot snapshot, OverviewCard card, TimeSeriesBuffer history,
+            RDashboardSnapshot snapshot, ROverviewCard card, TimeSeriesBuffer history,
             TimeSeriesBuffer networkTxHistory, int selectedCard, TimeSeriesBuffer.Range range) {
-        if (card.kind() == OverviewCard.Kind.NETWORK) {
+        if (card.kind() == ROverviewCard.Kind.NETWORK) {
             Theme.put(graphics, x, y, width,
                     "Down  " + current(history, range, selectedCard) + "   Up  "
                     + current(networkTxHistory, range, selectedCard) + "   Peak  "
@@ -559,7 +559,7 @@ public final class DashboardOverviewRenderer {
         String current = current(history, range, selectedCard);
         String average = aggregate(history, selectedCard, range, false);
         String peak = aggregate(history, selectedCard, range, true);
-        if (card.kind() != OverviewCard.Kind.CPU) {
+        if (card.kind() != ROverviewCard.Kind.CPU) {
             Theme.put(graphics, x, y, width,
                     "Current  " + current + "   Average  " + average + "   Peak  " + peak,
                     Theme.INK);
@@ -592,9 +592,9 @@ public final class DashboardOverviewRenderer {
         return Double.isNaN(peak) ? "n/a" : formatMetric(peak, 2);
     }
 
-    private static String networkSummary(NetworkSnapshot network) {
+    private static String networkSummary(RNetworkSnapshot network) {
         StringBuilder text = new StringBuilder("interfaces ").append(network.interfaces().size());
-        for (NetworkSnapshot.Interface item : network.interfaces()) {
+        for (RNetworkSnapshot.Interface item : network.interfaces()) {
             text.append("   ").append(item.name())
                     .append(" ↓").append(mibRate(mib(item.rxBytesPerSecond())))
                     .append(" ↑").append(mibRate(mib(item.txBytesPerSecond())));
@@ -606,7 +606,7 @@ public final class DashboardOverviewRenderer {
      * Draws the Disk I/O drill-in overlay; when multiple filesystems exist, {@code selectedFilesystem} chooses the active mount and {@code write} toggles Read/Write.
      */
     private static void drawFilesystemDetail(TextGraphics graphics, int width, int height,
-            List<FilesystemSeries> filesystems, OverviewCard card,
+            List<RFilesystemSeries> filesystems, ROverviewCard card,
             TimeSeriesBuffer.Range range, int cursor, boolean explainer,
             boolean write, int selectedFilesystem) {
         OverlayRect rect = computeOverlayRect(width, height);
@@ -633,7 +633,7 @@ public final class DashboardOverviewRenderer {
             return;
         }
         int fsIndex = resolveFilesystemIndex(filesystems, card.mountPoint(), selectedFilesystem);
-        FilesystemSeries filesystem = filesystems.get(fsIndex);
+        RFilesystemSeries filesystem = filesystems.get(fsIndex);
         boolean multiFs = filesystems.size() > 1;
         String title = multiFs
                 ? heading + "  ·  " + filesystem.mountPoint() + " (" + (fsIndex + 1) + "/" + filesystems.size() + ")  ·  Esc close"
@@ -697,7 +697,7 @@ public final class DashboardOverviewRenderer {
                 Theme.INK_MUTED);
     }
 
-    private static int resolveFilesystemIndex(List<FilesystemSeries> filesystems,
+    private static int resolveFilesystemIndex(List<RFilesystemSeries> filesystems,
             String mountPoint, int selectedFilesystem) {
         if (selectedFilesystem >= 0 && selectedFilesystem < filesystems.size()) {
             return selectedFilesystem;
@@ -713,7 +713,7 @@ public final class DashboardOverviewRenderer {
     }
 
     private static String appendFilesystemSelector(String baseControls,
-            List<FilesystemSeries> filesystems, int activeIndex, int innerW) {
+            List<RFilesystemSeries> filesystems, int activeIndex, int innerW) {
         int budget = innerW - baseControls.length() - 3;
         if (budget < 10) {
             return baseControls;
@@ -764,7 +764,7 @@ public final class DashboardOverviewRenderer {
         return ceiling > 0 ? Math.min(ceiling, maximum) : maximum;
     }
 
-    private static double[] combinedSamples(FilesystemSeries filesystem,
+    private static double[] combinedSamples(RFilesystemSeries filesystem,
             TimeSeriesBuffer.Range range) {
         double[] read = filesystem.readHistory().samples(range);
         double[] write = filesystem.writeHistory().samples(range);
@@ -786,7 +786,7 @@ public final class DashboardOverviewRenderer {
                 + (Double.isNaN(writeValue) ? 0 : writeValue);
     }
 
-    private static String filesystemSummary(FilesystemSeries filesystem) {
+    private static String filesystemSummary(RFilesystemSeries filesystem) {
         StringBuilder text = new StringBuilder();
         text.append(filesystem.type())
                 .append("   used ").append(gib(filesystem.usedBytes()))
@@ -820,7 +820,7 @@ public final class DashboardOverviewRenderer {
         return bytesPerSecond == null ? null : bytesPerSecond / (1024.0 * 1024);
     }
 
-    private static void drawDetailSummary(TextGraphics graphics, DashboardSnapshot snapshot,
+    private static void drawDetailSummary(TextGraphics graphics, RDashboardSnapshot snapshot,
             int card, int x, int y, int width, boolean perCore, int selectedCore) {
         String text = switch (card) {
             case 0 ->
@@ -1036,7 +1036,7 @@ public final class DashboardOverviewRenderer {
         return formatMetric(value, selectedCard);
     }
 
-    private static void drawHeader(TextGraphics graphics, int width, DashboardSnapshot snapshot) {
+    private static void drawHeader(TextGraphics graphics, int width, RDashboardSnapshot snapshot) {
         String hostname = snapshot == null || snapshot.host() == null
                 ? "host" : snapshot.host().hostname();
         String status = snapshot == null ? "○" : "●";
@@ -1115,11 +1115,11 @@ public final class DashboardOverviewRenderer {
         }
     }
 
-    private static void drawCollageTile(TextGraphics graphics, TileRect tile, OverviewCard card,
-            DashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
+    private static void drawCollageTile(TextGraphics graphics, TileRect tile, ROverviewCard card,
+            RDashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, List<FilesystemSeries> filesystems,
+            TimeSeriesBuffer diskIoHistory, List<RFilesystemSeries> filesystems,
             String error, boolean selected) {
         if (card.moreFilesystems()) {
             drawMoreFilesystemsTile(graphics, tile, card, snapshot, selected);
@@ -1165,18 +1165,18 @@ public final class DashboardOverviewRenderer {
                 timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), Theme.BRAILLE);
     }
 
-    private static TileSpec buildTileSpec(OverviewCard card, DashboardSnapshot snapshot,
+    private static TileSpec buildTileSpec(ROverviewCard card, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, List<FilesystemSeries> filesystems,
+            TimeSeriesBuffer diskIoHistory, List<RFilesystemSeries> filesystems,
             String error, int interiorWidth, int interiorHeight) {
         TimeSeriesBuffer.Range range = TimeSeriesBuffer.Range.FIFTEEN_MINUTES;
         int capacity = LineChart.compactSampleCapacity(interiorWidth, interiorHeight, Theme.BRAILLE);
         String waiting = interiorWidth >= 20 ? "waiting for samples" : "waiting";
         return switch (card.kind()) {
             case CPU -> {
-                CpuSnapshot cpu = snapshot == null ? null : snapshot.cpu();
+                RCpuSnapshot cpu = snapshot == null ? null : snapshot.cpu();
                 Double usage = cpu == null ? null : cpu.totalUsagePercent();
                 double[] samples = cpuHistory.samples(range);
                 Double celsius = cpu == null ? null : cpu.temperatureCelsius();
@@ -1196,7 +1196,7 @@ public final class DashboardOverviewRenderer {
                         tileError(snapshot, error, "RAM", memory == null, false), waiting);
             }
             case NETWORK -> {
-                NetworkSnapshot net = snapshot == null ? null : snapshot.network();
+                RNetworkSnapshot net = snapshot == null ? null : snapshot.network();
                 Double rx = net == null ? null : mib(net.rxBytesPerSecond());
                 Double tx = net == null ? null : mib(net.txBytesPerSecond());
                 double[] rxSamples = networkRxHistory.samples(range);
@@ -1213,8 +1213,8 @@ public final class DashboardOverviewRenderer {
                         txSamples, Theme.NET_TX_SERIES);
             }
             case GPU -> {
-                GpuReading reading = snapshot == null ? null : snapshot.gpu();
-                GpuSnapshot gpu = firstGpu(reading);
+                RGpuReading reading = snapshot == null ? null : snapshot.gpu();
+                RGpuSnapshot gpu = firstGpu(reading);
                 Double util = gpu == null ? null : gpu.utilizationPercent();
                 double[] samples = gpuHistory.samples(range);
                 String empty = reading != null && reading.devices().isEmpty()
@@ -1227,7 +1227,7 @@ public final class DashboardOverviewRenderer {
                         empty);
             }
             case FILESYSTEM -> {
-                FilesystemSeries fs = findFilesystem(filesystems, card.mountPoint());
+                RFilesystemSeries fs = findFilesystem(filesystems, card.mountPoint());
                 Double combined = fs == null ? null : combinedMib(fs);
                 double[] samples = fs == null ? new double[0] : combinedSamples(fs, range);
                 String empty = snapshot != null && snapshot.disk() != null ? "no I/O data" : waiting;
@@ -1259,7 +1259,7 @@ public final class DashboardOverviewRenderer {
         };
     }
 
-    private static String tileError(DashboardSnapshot snapshot, String legacyError,
+    private static String tileError(RDashboardSnapshot snapshot, String legacyError,
             String providerKey, boolean missingData, boolean acceptLegacyError) {
         if (snapshot != null && !snapshot.errors().isEmpty()) {
             String err = snapshot.errors().get(providerKey);
@@ -1346,7 +1346,7 @@ public final class DashboardOverviewRenderer {
     }
 
     private static void drawMoreFilesystemsTile(TextGraphics graphics, TileRect tile,
-            OverviewCard card, DashboardSnapshot snapshot, boolean selected) {
+            ROverviewCard card, RDashboardSnapshot snapshot, boolean selected) {
         int x = tile.x();
         int y = tile.y();
         int width = tile.width();
@@ -1369,7 +1369,7 @@ public final class DashboardOverviewRenderer {
         if (iw < 2 || ih < 1) {
             return;
         }
-        List<DiskSnapshot.Filesystem> overflow = OverviewCard.overflowFilesystems(snapshot);
+        List<RDiskSnapshot.Filesystem> overflow = ROverviewCard.overflowFilesystems(snapshot);
         for (int index = 0; index < overflow.size() && index < ih; index++) {
             Theme.put(graphics, ix, iy + index, iw, overflow.get(index).mountPoint(),
                     Theme.INK_SECONDARY);
@@ -1388,8 +1388,8 @@ public final class DashboardOverviewRenderer {
         return false;
     }
 
-    private static FilesystemSeries findFilesystem(List<FilesystemSeries> filesystems, String mountPoint) {
-        for (FilesystemSeries filesystem : filesystems) {
+    private static RFilesystemSeries findFilesystem(List<RFilesystemSeries> filesystems, String mountPoint) {
+        for (RFilesystemSeries filesystem : filesystems) {
             if (filesystem.mountPoint().equals(mountPoint)) {
                 return filesystem;
             }
@@ -1439,24 +1439,24 @@ public final class DashboardOverviewRenderer {
         };
     }
 
-    private static TextColor healthColor(DashboardSnapshot snapshot) {
+    private static TextColor healthColor(RDashboardSnapshot snapshot) {
         if (!snapshot.errors().isEmpty())
             return Theme.CRITICAL;
-        CpuSnapshot cpu = snapshot.cpu();
+        RCpuSnapshot cpu = snapshot.cpu();
         return Theme.utilizationColor(cpu == null ? null : cpu.totalUsagePercent());
     }
 
-    private static GpuSnapshot firstGpu(GpuReading gpu) {
+    private static RGpuSnapshot firstGpu(RGpuReading gpu) {
         return gpu == null || gpu.devices().isEmpty() ? null : gpu.devices().get(0);
     }
 
-    private static Double totalFilesystemIo(DiskSnapshot disk) {
+    private static Double totalFilesystemIo(RDiskSnapshot disk) {
         if (disk == null || disk.filesystems().isEmpty()) {
             return null;
         }
         double total = 0;
         boolean available = false;
-        for (DiskSnapshot.Filesystem filesystem : disk.filesystems()) {
+        for (RDiskSnapshot.Filesystem filesystem : disk.filesystems()) {
             boolean hasRead = filesystem.readBytesPerSecond() != null;
             boolean hasWrite = filesystem.writeBytesPerSecond() != null;
             if (hasRead || hasWrite) {
@@ -1468,7 +1468,7 @@ public final class DashboardOverviewRenderer {
         return available ? total : null;
     }
 
-    private static Double combinedMib(FilesystemSeries filesystem) {
+    private static Double combinedMib(RFilesystemSeries filesystem) {
         Double read = mib(filesystem.readBytesPerSecond());
         Double write = mib(filesystem.writeBytesPerSecond());
         if (read == null && write == null) {

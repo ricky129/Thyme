@@ -11,7 +11,7 @@ public final class OshiHostProvider implements IHostProvider {
     private final AtomicReference<String> hostname = new AtomicReference<>();
 
     @Override
-    public HostSnapshot read() {
+    public RHostSnapshot read() {
         OperatingSystem operatingSystem = systemInfo.getOperatingSystem();
         String name = hostname.get();
         if (name == null) {
@@ -20,6 +20,6 @@ public final class OshiHostProvider implements IHostProvider {
             name = operatingSystem.getNetworkParams().getHostName();
             hostname.set(name);
         }
-        return new HostSnapshot(name, operatingSystem.getSystemUptime());
+        return new RHostSnapshot(name, operatingSystem.getSystemUptime());
     }
 }

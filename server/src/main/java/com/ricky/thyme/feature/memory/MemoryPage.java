@@ -7,7 +7,7 @@ import com.ricky.thyme.ui.Page;
 
 public final class MemoryPage extends Page {
     private final OshiMemoryProvider provider;
-    private MemorySnapshot snapshot;
+    private RMemorySnapshot snapshot;
     private String error;
 
     public MemoryPage(OshiMemoryProvider provider) {

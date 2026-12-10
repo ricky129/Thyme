@@ -24,19 +24,19 @@ class ContainerProviderTest {
     @Test
     void wiresSocketPathsAndEngineClient() {
         UnixSocketDockerClient defaultClient = new UnixSocketDockerClient();
-        assertEquals(UnixSocketDockerClient.DEFAULT_SOCKET_PATH, defaultClient.socketPath());
+        assertEquals(UnixSocketDockerClient.DEFAULT_SOCKET_PATH, defaultClient.TsocketPath());
 
         Path customSocket = Path.of("/tmp/test-docker.sock");
         DockerContainerProvider pathProvider = new DockerContainerProvider(customSocket);
-        assertNotNull(pathProvider.client());
+        assertNotNull(pathProvider.Tclient());
 
         IDockerEngineClient.Response ok = new IDockerEngineClient.Response(
                 200, Map.of(), "{}".getBytes(StandardCharsets.UTF_8));
         assertEquals("{}", ok.bodyString());
 
         IDockerEngineClient fakeClient = (method, path) -> ok;
-        DockerContainerProvider provider = new DockerContainerProvider(fakeClient);
-        assertSame(fakeClient, provider.client());
+        DockerContainerProvider provider = DockerContainerProvider.Tcreate(fakeClient);
+        assertSame(fakeClient, provider.Tclient());
     }
 
     @Test
@@ -146,11 +146,11 @@ class ContainerProviderTest {
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };
 
-        List<ContainerSnapshot> containers = new DockerContainerProvider(fakeClient).list();
+        List<RContainerSnapshot> containers = DockerContainerProvider.Tcreate(fakeClient).list();
 
-        assertEquals(List.of("web", "db"), containers.stream().map(ContainerSnapshot::name).toList());
+        assertEquals(List.of("web", "db"), containers.stream().map(RContainerSnapshot::name).toList());
 
-        ContainerSnapshot web = containers.get(0);
+        RContainerSnapshot web = containers.get(0);
         assertEquals("20.00%", web.cpuPercent());
         assertEquals("100.0MiB", web.memoryUsage());
         assertEquals("9.77%", web.memoryPercent());
@@ -160,7 +160,7 @@ class ContainerProviderTest {
         assertEquals(2, web.restartCount());
         assertNull(web.exitCode());
 
-        ContainerSnapshot db = containers.get(1);
+        RContainerSnapshot db = containers.get(1);
         assertEquals(1, db.exitCode());
         assertNull(db.cpuPercent());
         assertTrue(requestedPaths.stream().noneMatch(p -> p.contains(STOPPED_ID + "/stats")));
@@ -201,7 +201,7 @@ class ContainerProviderTest {
                 return json(200, "{}");
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };
-        return new DockerContainerProvider(fakeClient).list().getFirst().icon();
+        return DockerContainerProvider.Tcreate(fakeClient).list().getFirst().icon();
     }
 
     @Test
@@ -232,7 +232,7 @@ class ContainerProviderTest {
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };
 
-        DockerContainerProvider provider = new DockerContainerProvider(fakeClient);
+        DockerContainerProvider provider = DockerContainerProvider.Tcreate(fakeClient);
         provider.stop(RUNNING_ID);
         provider.start(STOPPED_ID);
         provider.restart(RUNNING_ID);
@@ -245,14 +245,14 @@ class ContainerProviderTest {
         assertTrue(calls.contains("POST /containers/" + STOPPED_ID + "/start"));
         assertTrue(calls.contains("POST /containers/" + RUNNING_ID + "/restart"));
 
-        DockerContainerProvider failingProvider = new DockerContainerProvider(
+        DockerContainerProvider failingProvider = DockerContainerProvider.Tcreate(
                 (method, path) -> json(500, "{\"message\":\"daemon error\"}"));
         assertThrows(IOException.class, () -> failingProvider.stop(RUNNING_ID));
     }
 
     @Test
     void refusesNonIdInputsBeforeCallingDockerSocket() {
-        DockerContainerProvider provider = new DockerContainerProvider((method, path) -> {
+        DockerContainerProvider provider = DockerContainerProvider.Tcreate((method, path) -> {
             throw new AssertionError("invalid id must not invoke Docker socket");
         });
 

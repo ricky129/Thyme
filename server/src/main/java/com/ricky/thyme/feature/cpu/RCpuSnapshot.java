@@ -2,14 +2,14 @@ package com.ricky.thyme.feature.cpu;
 
 import java.util.List;
 
-public record CpuSnapshot(
+public record RCpuSnapshot(
         String model,
         String architecture,
         int logicalProcessors,
         Double totalUsagePercent,
         Double temperatureCelsius,
         List<Core> cores) {
-    public CpuSnapshot {
+    public RCpuSnapshot {
         if (model == null || architecture == null || logicalProcessors < 1)
             throw new IllegalArgumentException("invalid CPU identity");
         validatePercent(totalUsagePercent);

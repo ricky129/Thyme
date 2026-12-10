@@ -21,8 +21,8 @@ class ContainerIconCacheTest {
     @TempDir
     Path directory;
 
-    private static ContainerSnapshot container(String id, String name, String image, String icon) {
-        return new ContainerSnapshot(id, name, image, "running", "Up", "1h", 0, null,
+    private static RContainerSnapshot container(String id, String name, String image, String icon) {
+        return new RContainerSnapshot(id, name, image, "running", "Up", "1h", 0, null,
                 "1%", "1MiB", "1%", "0B", "0B", "1", icon);
     }
 
@@ -54,14 +54,14 @@ class ContainerIconCacheTest {
     void convertsExistingContainersPersistsThemAndOnlyConvertsNewOnesLater() throws Exception {
         Path file = directory.resolve("cache").resolve("icons.json");
         List<String> calls = new ArrayList<>();
-        ContainerIconCache.SvgFetcher fetcher = slug -> {
+        ContainerIconCache.TSvgFetcher fetcher = slug -> {
             calls.add(slug);
             return Set.of("nginx", "redis").contains(slug) ? Optional.of(SVG) : Optional.empty();
         };
-        ContainerSnapshot web = container("0123456789ab", "web", "nginx:alpine", null);
-        ContainerSnapshot odd = container("abcdef012345", "zzzz", "acme/zzz", null);
+        RContainerSnapshot web = container("0123456789ab", "web", "nginx:alpine", null);
+        RContainerSnapshot odd = container("abcdef012345", "zzzz", "acme/zzz", null);
 
-        ContainerIconCache cache = new ContainerIconCache(file, fetcher);
+        ContainerIconCache cache = ContainerIconCache.Tcreate(file, fetcher);
         assertSame(ContainerIconCache.PLACEHOLDER, cache.resolve(web));
         assertTrue(cache.needsSync(List.of(web, odd)));
         assertTrue(cache.sync(List.of(web, odd)));
@@ -72,7 +72,7 @@ class ContainerIconCacheTest {
         assertEquals(1, calls.stream().filter("nginx"::equals).count());
 
         // A later run loads the file: no fetches, unknown slugs stay negatively cached.
-        ContainerIconCache reloaded = new ContainerIconCache(file, slug -> {
+        ContainerIconCache reloaded = ContainerIconCache.Tcreate(file, slug -> {
             throw new AssertionError("must not fetch " + slug);
         });
         assertFalse(reloaded.resolve(web).placeholder());
@@ -81,8 +81,8 @@ class ContainerIconCacheTest {
 
         // A container added later is the only one converted.
         calls.clear();
-        ContainerIconCache growing = new ContainerIconCache(file, fetcher);
-        ContainerSnapshot cache2 = container("112233445566", "cache", "redis:7-alpine", null);
+        ContainerIconCache growing = ContainerIconCache.Tcreate(file, fetcher);
+        RContainerSnapshot cache2 = container("112233445566", "cache", "redis:7-alpine", null);
         assertTrue(growing.needsSync(List.of(web, odd, cache2)));
         assertTrue(growing.sync(List.of(web, odd, cache2)));
         assertEquals(List.of("redis"), calls);
@@ -94,7 +94,7 @@ class ContainerIconCacheTest {
         Path file = directory.resolve("icons.json");
         Files.writeString(file, "not json");
 
-        ContainerIconCache cache = new ContainerIconCache(file, slug -> Optional.empty());
+        ContainerIconCache cache = ContainerIconCache.Tcreate(file, slug -> Optional.empty());
 
         assertSame(ContainerIconCache.PLACEHOLDER,
                 cache.resolve(container("0123456789ab", "web", "nginx", null)));
@@ -103,7 +103,7 @@ class ContainerIconCacheTest {
     @Test
     void inMemoryCacheNeverFindsIcons() {
         ContainerIconCache cache = ContainerIconCache.inMemory();
-        ContainerSnapshot web = container("0123456789ab", "web", "nginx", null);
+        RContainerSnapshot web = container("0123456789ab", "web", "nginx", null);
 
         assertFalse(cache.sync(List.of(web)));
         assertSame(ContainerIconCache.PLACEHOLDER, cache.resolve(web));

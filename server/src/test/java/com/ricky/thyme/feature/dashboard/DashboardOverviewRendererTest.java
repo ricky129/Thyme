@@ -9,8 +9,8 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
-import com.ricky.thyme.feature.cpu.CpuSnapshot;
-import com.ricky.thyme.feature.memory.MemorySnapshot;
+import com.ricky.thyme.feature.cpu.RCpuSnapshot;
+import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import java.time.Instant;
@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 class DashboardOverviewRendererTest {
     @Test
     void rendersAllSupportedBreakpoints() throws IOException {
-        DashboardSnapshot snapshot = snapshot();
+        RDashboardSnapshot snapshot = snapshot();
         TimeSeriesBuffer cpu = history(42);
         TimeSeriesBuffer memory = history(68);
         EventLogBuffer events = new EventLogBuffer();
@@ -34,7 +34,7 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(terminal)) {
                 screen.startScreen();
-                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size,
                         snapshot, cpu, memory, events, null));
                 screen.refresh();
                 String text = terminalText(terminal);
@@ -94,7 +94,7 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(terminal)) {
                 screen.startScreen();
-                DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, snapshot(),
+                DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, snapshot(),
                         history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                         new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                         new EventLogBuffer(), null, 0, true,
@@ -113,7 +113,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, null,
+            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, null,
                     new TimeSeriesBuffer(), new TimeSeriesBuffer(), new EventLogBuffer(), null);
             screen.refresh();
             assertTrue(terminalText(terminal).contains("at least 48x15"));
@@ -126,7 +126,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, snapshot(), history(42),
+            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, snapshot(), history(42),
                     history(68), null, null, null, new EventLogBuffer(), null, 4, true);
             screen.refresh();
             assertTrue(terminalText(terminal).contains("history unavailable for this metric"));
@@ -139,7 +139,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, snapshot(), history(42),
+            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, snapshot(), history(42),
                     history(68), history(54), new TimeSeriesBuffer(), history(3),
                     new EventLogBuffer(), null, 0, true,
                     com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range.ONE_HOUR,
@@ -154,16 +154,16 @@ class DashboardOverviewRendererTest {
     @Test
     void keepsZeroToHundredScaleOnOverviewTilesWhileDetailZoomsAdaptively() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
-        CpuSnapshot lowCpu = new CpuSnapshot("test cpu", "x86_64", 1, 5.0, 54.0,
-                List.of(new CpuSnapshot.Core(0, 5.0, 2_000_000_000L)));
-        DashboardSnapshot lowSnapshot = new DashboardSnapshot(Instant.now(), lowCpu,
-                new MemorySnapshot(100, 5, 0, 0), null, null, List.of(), Map.of());
+        RCpuSnapshot lowCpu = new RCpuSnapshot("test cpu", "x86_64", 1, 5.0, 54.0,
+                List.of(new RCpuSnapshot.Core(0, 5.0, 2_000_000_000L)));
+        RDashboardSnapshot lowSnapshot = new RDashboardSnapshot(Instant.now(), lowCpu,
+                new RMemorySnapshot(100, 5, 0, 0), null, null, List.of(), Map.of());
         TimeSeriesBuffer lowHistory = history(5);
 
         DefaultVirtualTerminal overviewTerminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(overviewTerminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, lowSnapshot,
+            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, lowSnapshot,
                     lowHistory, lowHistory, new EventLogBuffer(), null, 0, false);
             screen.refresh();
             String overviewText = terminalText(overviewTerminal);
@@ -174,7 +174,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal detailTerminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(detailTerminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, lowSnapshot,
+            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, lowSnapshot,
                     lowHistory, lowHistory, new EventLogBuffer(), null, 0, true);
             screen.refresh();
             String detailText = terminalText(detailTerminal);
@@ -194,10 +194,10 @@ class DashboardOverviewRendererTest {
         return count;
     }
 
-    private static DashboardSnapshot snapshot() {
-        CpuSnapshot cpu = new CpuSnapshot("test cpu", "x86_64", 1, 42.0, 54.0,
-                List.of(new CpuSnapshot.Core(0, 42.0, 2_000_000_000L)));
-        return new DashboardSnapshot(Instant.now(), cpu, new MemorySnapshot(100, 68, 0, 0),
+    private static RDashboardSnapshot snapshot() {
+        RCpuSnapshot cpu = new RCpuSnapshot("test cpu", "x86_64", 1, 42.0, 54.0,
+                List.of(new RCpuSnapshot.Core(0, 42.0, 2_000_000_000L)));
+        return new RDashboardSnapshot(Instant.now(), cpu, new RMemorySnapshot(100, 68, 0, 0),
                 null, null, List.of(), Map.of());
     }
 

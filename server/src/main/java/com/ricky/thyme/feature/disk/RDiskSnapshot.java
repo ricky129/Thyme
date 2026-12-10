@@ -2,8 +2,8 @@ package com.ricky.thyme.feature.disk;
 
 import java.util.List;
 
-public record DiskSnapshot(List<Device> devices, List<Filesystem> filesystems) {
-    public DiskSnapshot {
+public record RDiskSnapshot(List<Device> devices, List<Filesystem> filesystems) {
+    public RDiskSnapshot {
         devices = List.copyOf(devices);
         filesystems = List.copyOf(filesystems);
     }

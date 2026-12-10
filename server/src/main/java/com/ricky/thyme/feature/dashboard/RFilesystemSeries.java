@@ -1,6 +1,6 @@
 package com.ricky.thyme.feature.dashboard;
 
-import com.ricky.thyme.feature.disk.DiskSnapshot;
+import com.ricky.thyme.feature.disk.RDiskSnapshot;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import java.util.List;
 
@@ -10,7 +10,7 @@ import java.util.List;
  * <p>Rates are stored in bytes per second, as reported by the provider; the
  * dashboard converts them to MiB/s when drawing.</p>
  */
-public record FilesystemSeries(
+public record RFilesystemSeries(
         String mountPoint,
         String type,
         long usedBytes,
@@ -22,7 +22,7 @@ public record FilesystemSeries(
         TimeSeriesBuffer readHistory,
         TimeSeriesBuffer writeHistory) {
 
-    public FilesystemSeries {
+    public RFilesystemSeries {
         if (mountPoint == null || mountPoint.isBlank() || type == null) {
             throw new IllegalArgumentException("filesystem mount point and type are required");
         }
@@ -32,9 +32,9 @@ public record FilesystemSeries(
     }
 
     /** Builds a render view from a provider snapshot and its histories. */
-    public static FilesystemSeries from(DiskSnapshot.Filesystem filesystem,
+    public static RFilesystemSeries from(RDiskSnapshot.Filesystem filesystem,
             TimeSeriesBuffer readHistory, TimeSeriesBuffer writeHistory) {
-        return new FilesystemSeries(
+        return new RFilesystemSeries(
                 filesystem.mountPoint(),
                 filesystem.type(),
                 filesystem.usedBytes(),

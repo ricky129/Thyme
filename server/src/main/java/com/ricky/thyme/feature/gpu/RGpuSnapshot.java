@@ -1,6 +1,6 @@
 package com.ricky.thyme.feature.gpu;
 
-public record GpuSnapshot(
+public record RGpuSnapshot(
         String vendor,
         String name,
         String pciAddress,
@@ -12,7 +12,7 @@ public record GpuSnapshot(
         Double powerLimitWatts,
         Long graphicsClockMhz,
         Long memoryClockMhz) {
-    public GpuSnapshot {
+    public RGpuSnapshot {
         if (vendor == null || vendor.isBlank() || name == null || pciAddress == null)
             throw new IllegalArgumentException("invalid GPU identity");
         if (utilizationPercent != null

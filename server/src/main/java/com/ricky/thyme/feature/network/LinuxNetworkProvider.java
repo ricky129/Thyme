@@ -18,7 +18,7 @@ public final class LinuxNetworkProvider implements INetworkProvider {
     }
 
     @Override
-    public NetworkSnapshot read() throws IOException {
+    public RNetworkSnapshot read() throws IOException {
         // TODO: implement network activity collection
         return null;
     }

@@ -11,14 +11,18 @@ public final class SshSessionLauncher {
                     + "--enable-native-access=com.sun.jna "
                     + "--module com.ricky.thyme.server/com.ricky.thyme.server.ServerMain";
 
-    private final ProcessStarter processStarter;
+    private final TProcessStarter processStarter;
 
     public SshSessionLauncher() {
         this(command -> new ProcessBuilder(command).inheritIO().start());
     }
 
-    SshSessionLauncher(ProcessStarter processStarter) {
+    private SshSessionLauncher(TProcessStarter processStarter) {
         this.processStarter = processStarter;
+    }
+
+    static SshSessionLauncher Tcreate(TProcessStarter processStarter) {
+        return new SshSessionLauncher(processStarter);
     }
 
     public int launch(String target, String port, String key, String remoteDirectory)
@@ -64,7 +68,7 @@ public final class SshSessionLauncher {
     }
 
     @FunctionalInterface
-    interface ProcessStarter {
+    interface TProcessStarter {
         Process start(List<String> command) throws IOException;
     }
 }

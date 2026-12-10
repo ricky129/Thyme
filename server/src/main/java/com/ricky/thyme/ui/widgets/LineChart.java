@@ -55,7 +55,7 @@ public final class LineChart {
      * @param coverageNote optional note drawn below the title (may be {@code null})
      * @param braille      whether to use braille glyphs for higher resolution
      */
-    public static void draw(
+    public static void Tdraw(
             TextGraphics g,
             int x, int y, int w, int h,
             String title,
@@ -203,7 +203,7 @@ public final class LineChart {
     }
 
     /** Draws multiple series sharing one axis and one crosshair. */
-    public static void drawMulti(TextGraphics g, int x, int y, int w, int h,
+    public static void TdrawMulti(TextGraphics g, int x, int y, int w, int h,
             String title, String unit, List<Series> series, double maxValue,
             int cursorIndex, String coverageNote, boolean braille) {
         drawMulti(g, x, y, w, h, title, unit, series, maxValue, cursorIndex,

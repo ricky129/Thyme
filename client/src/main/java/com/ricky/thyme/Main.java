@@ -22,7 +22,7 @@ public final class Main {
         return run(args, ssh::launch, configPath);
     }
 
-    static int run(String[] args, RemoteLauncher ssh, Optional<Path> configPath) {
+    static int run(String[] args, TRemoteLauncher ssh, Optional<Path> configPath) {
         if (args.length > 1 || (args.length == 1 && !SshTarget.isValid(args[0]))) {
             System.err.println("Usage: thyme <user>@<host>");
             System.err.println("Example: thyme myserver@100.73.45.88");
@@ -51,7 +51,7 @@ public final class Main {
     }
 
     @FunctionalInterface
-    interface RemoteLauncher {
+    interface TRemoteLauncher {
         int launch(String target, String port, String key, String remoteDirectory)
                 throws IOException, InterruptedException;
     }

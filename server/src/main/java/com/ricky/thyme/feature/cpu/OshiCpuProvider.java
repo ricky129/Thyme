@@ -13,7 +13,7 @@ public final class OshiCpuProvider {
     private long[] previousSystemTicks;
     private long[][] previousCoreTicks;
 
-    public synchronized CpuSnapshot read() {
+    public synchronized RCpuSnapshot read() {
         long[] systemTicks = processor.getSystemCpuLoadTicks();
         long[][] coreTicks = processor.getProcessorCpuLoadTicks();
         boolean sampleReady = previousSystemTicks != null && previousCoreTicks != null;
@@ -25,18 +25,18 @@ public final class OshiCpuProvider {
                 ? processor.getProcessorCpuLoadBetweenTicks(previousCoreTicks)
                 : new double[processor.getLogicalProcessorCount()];
         long[] frequencies = processor.getCurrentFreq();
-        List<CpuSnapshot.Core> cores = new ArrayList<>(processor.getLogicalProcessorCount());
+        List<RCpuSnapshot.Core> cores = new ArrayList<>(processor.getLogicalProcessorCount());
         for (int i = 0; i < processor.getLogicalProcessorCount(); i++) {
             Double usage = sampleReady && i < coreLoads.length ? percent(coreLoads[i]) : null;
             Long frequency = i < frequencies.length && frequencies[i] > 0 ? frequencies[i] : null;
-            cores.add(new CpuSnapshot.Core(i, usage, frequency));
+            cores.add(new RCpuSnapshot.Core(i, usage, frequency));
         }
 
         previousSystemTicks = systemTicks;
         previousCoreTicks = coreTicks;
 
         double cpuTemperature = sensors.getCpuTemperature();
-        return new CpuSnapshot(
+        return new RCpuSnapshot(
                 processor.getProcessorIdentifier().getName(),
                 System.getProperty("os.arch", "unknown"),
                 processor.getLogicalProcessorCount(),

@@ -7,7 +7,7 @@ import com.ricky.thyme.feature.containers.DockerContainerProvider;
 import com.ricky.thyme.feature.cpu.OshiCpuProvider;
 import com.ricky.thyme.feature.dashboard.DashboardPage;
 import com.ricky.thyme.feature.disk.LinuxDiskProvider;
-import com.ricky.thyme.feature.gpu.LinuxGpuProvider;
+import com.ricky.thyme.feature.gpu.OshiGpuProvider;
 import com.ricky.thyme.feature.host.OshiHostProvider;
 import com.ricky.thyme.feature.memory.OshiMemoryProvider;
 import com.ricky.thyme.feature.network.LinuxNetworkProvider;
@@ -64,7 +64,7 @@ public final class ServerMain {
 
         var runner = new ProcessCommandRunner();
         var diskProvider = new LinuxDiskProvider(hostRoot, sysRoot, runner);
-        var gpuProvider = new LinuxGpuProvider(sysRoot, hostRoot.resolve("proc/driver/nvidia/gpus"));
+        var gpuProvider = new OshiGpuProvider();
         var serviceProvider = new ServiceProvider(runner);
         var dashboard = new DashboardPage(
                 new OshiCpuProvider(),

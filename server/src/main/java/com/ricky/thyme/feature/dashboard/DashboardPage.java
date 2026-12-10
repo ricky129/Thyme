@@ -7,21 +7,20 @@ import com.googlecode.lanterna.graphics.TextGraphics;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.input.MouseAction;
-import com.ricky.thyme.feature.cpu.CpuSnapshot;
+import com.ricky.thyme.feature.cpu.RCpuSnapshot;
 import com.ricky.thyme.feature.cpu.OshiCpuProvider;
 import com.ricky.thyme.feature.disk.IDiskProvider;
-import com.ricky.thyme.feature.disk.DiskSnapshot;
-import com.ricky.thyme.feature.gpu.IGpuProvider;
-import com.ricky.thyme.feature.gpu.GpuReading;
-import com.ricky.thyme.feature.gpu.GpuSnapshot;
+import com.ricky.thyme.feature.disk.RDiskSnapshot;
+import com.ricky.thyme.feature.gpu.RGpuReading;
+import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.host.IHostProvider;
-import com.ricky.thyme.feature.host.HostSnapshot;
-import com.ricky.thyme.feature.memory.MemorySnapshot;
+import com.ricky.thyme.feature.host.RHostSnapshot;
+import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.memory.OshiMemoryProvider;
 import com.ricky.thyme.feature.network.INetworkProvider;
-import com.ricky.thyme.feature.network.NetworkSnapshot;
+import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.services.ServiceProvider;
-import com.ricky.thyme.feature.services.ServiceSnapshot;
+import com.ricky.thyme.feature.services.RServiceSnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.EventTransitionTracker;
 import com.ricky.thyme.feature.telemetry.MetricScheduler;
@@ -44,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import com.ricky.thyme.feature.gpu.IGPUProvider;
 
 public final class DashboardPage extends Page {
 
@@ -66,12 +66,12 @@ public final class DashboardPage extends Page {
 
     private final OshiCpuProvider cpuProvider;
     private final OshiMemoryProvider memoryProvider;
-    private final IGpuProvider gpuProvider;
+    private final IGPUProvider gpuProvider;
     private final IDiskProvider diskProvider;
     private final ServiceProvider serviceProvider;
     private final IHostProvider hostProvider;
     private final INetworkProvider networkProvider;
-    private final AtomicReference<DashboardSnapshot> snapshot = new AtomicReference<>();
+    private final AtomicReference<RDashboardSnapshot> snapshot = new AtomicReference<>();
     private final TimeSeriesBuffer cpuHistory = new TimeSeriesBuffer();
     private final TimeSeriesBuffer memoryHistory = new TimeSeriesBuffer();
     private final TimeSeriesBuffer swapHistory = new TimeSeriesBuffer();
@@ -114,21 +114,21 @@ public final class DashboardPage extends Page {
     // so AtomicReference makes the updates visible.
     private final AtomicReference<String> serviceMessage = new AtomicReference<>("Loading services...");
 
-    public DashboardPage(
+    public static DashboardPage Tcreate(
             OshiCpuProvider cpuProvider,
             OshiMemoryProvider memoryProvider,
-            IGpuProvider gpuProvider,
+            IGPUProvider gpuProvider,
             IDiskProvider diskProvider,
             ServiceProvider serviceProvider,
             IHostProvider hostProvider) {
-        this(cpuProvider, memoryProvider, gpuProvider, diskProvider, serviceProvider,
+        return new DashboardPage(cpuProvider, memoryProvider, gpuProvider, diskProvider, serviceProvider,
                 hostProvider, null);
     }
 
     public DashboardPage(
             OshiCpuProvider cpuProvider,
             OshiMemoryProvider memoryProvider,
-            IGpuProvider gpuProvider,
+            IGPUProvider gpuProvider,
             IDiskProvider diskProvider,
             ServiceProvider serviceProvider,
             IHostProvider hostProvider,
@@ -182,8 +182,8 @@ public final class DashboardPage extends Page {
     @Override
     public List<String> helpLines() {
         if (details.get()) {
-            OverviewCard card = currentCard();
-            if (card.kind() == OverviewCard.Kind.CPU) {
+            ROverviewCard card = currentCard();
+            if (card.kind() == ROverviewCard.Kind.CPU) {
                 return List.of(
                         "  ←/→           Switch between KPI drill-ins",
                         "  h/l           Move inspection cursor left / right",
@@ -244,7 +244,7 @@ public final class DashboardPage extends Page {
             return;
         }
 
-        OverviewCard card = currentCard();
+        ROverviewCard card = currentCard();
         if (key.getKeyType() == KeyType.Escape) {
             if (details.get()) {
                 details.set(false);
@@ -258,14 +258,14 @@ public final class DashboardPage extends Page {
                 details.set(true);
                 resetDetailState();
             }
-        } else if (details.get() && card.kind() == OverviewCard.Kind.CPU
+        } else if (details.get() && card.kind() == ROverviewCard.Kind.CPU
                 && key.getKeyType() == KeyType.Tab) {
             perCore.set(!perCore.get());
             selectedCore.set(Math.max(0, Math.min(selectedCore.get(), coreHistories.get().size() - 1)));
-        } else if (details.get() && card.kind() == OverviewCard.Kind.CPU && perCore.get()
+        } else if (details.get() && card.kind() == ROverviewCard.Kind.CPU && perCore.get()
                 && isNextCoreKey(key)) {
             selectedCore.updateAndGet(value -> Math.min(value + 1, Math.max(0, coreHistories.get().size() - 1)));
-        } else if (details.get() && card.kind() == OverviewCard.Kind.CPU && perCore.get()
+        } else if (details.get() && card.kind() == ROverviewCard.Kind.CPU && perCore.get()
                 && isPreviousCoreKey(key)) {
             selectedCore.updateAndGet(value -> Math.max(0, value - 1));
         } else if (details.get() && (card.filesystem() || card.moreFilesystems())
@@ -463,8 +463,8 @@ public final class DashboardPage extends Page {
     }
 
     private void moveCursor(int delta) {
-        OverviewCard card = currentCard();
-        boolean perCoreCard = card.kind() == OverviewCard.Kind.CPU && perCore.get();
+        ROverviewCard card = currentCard();
+        boolean perCoreCard = card.kind() == ROverviewCard.Kind.CPU && perCore.get();
         TimeSeriesBuffer history = perCoreCard ? selectedCoreHistory() : historyForSelectedCard();
         if (history == null) {
             return;
@@ -527,15 +527,15 @@ public final class DashboardPage extends Page {
     }
 
     private int filesystemCount() {
-        return OverviewCard.overflowFilesystems(snapshot.get()).size();
+        return ROverviewCard.overflowFilesystems(snapshot.get()).size();
     }
 
     private String activeDetailFilesystemMountPoint() {
-        OverviewCard card = currentCard();
+        ROverviewCard card = currentCard();
         if (card.filesystem()) {
             return card.mountPoint();
         }
-        List<DiskSnapshot.Filesystem> overflow = OverviewCard.overflowFilesystems(snapshot.get());
+        List<RDiskSnapshot.Filesystem> overflow = ROverviewCard.overflowFilesystems(snapshot.get());
         if (overflow.isEmpty()) {
             return null;
         }
@@ -543,14 +543,14 @@ public final class DashboardPage extends Page {
         return overflow.get(index).mountPoint();
     }
 
-    private OverviewCard currentCard() {
-        List<OverviewCard> cards = OverviewCard.cards(snapshot.get());
+    private ROverviewCard currentCard() {
+        List<ROverviewCard> cards = ROverviewCard.cards(snapshot.get());
         int index = Math.max(0, Math.min(selectedCard.get(), cards.size() - 1));
         return cards.get(index);
     }
 
     private int cardCount() {
-        return OverviewCard.cards(snapshot.get()).size();
+        return ROverviewCard.cards(snapshot.get()).size();
     }
 
     private static boolean isNextCoreKey(KeyStroke key) {
@@ -588,9 +588,9 @@ public final class DashboardPage extends Page {
     }
 
     private void sample() {
-        CpuSnapshot cpu = null;
-        MemorySnapshot memory = null;
-        DiskSnapshot disk = null;
+        RCpuSnapshot cpu = null;
+        RMemorySnapshot memory = null;
+        RDiskSnapshot disk = null;
         Map<String, String> errors = new LinkedHashMap<>();
         try {
             cpu = cpuProvider.read();
@@ -613,7 +613,7 @@ public final class DashboardPage extends Page {
             errors.put("Disks", message(e));
             recordProviderError("Disks", message(e));
         }
-        NetworkSnapshot network = null;
+        RNetworkSnapshot network = null;
         if (networkProvider != null) {
             try {
                 network = networkProvider.read();
@@ -635,7 +635,7 @@ public final class DashboardPage extends Page {
                 ? Double.NaN : ratio(memory.swapUsedBytes(), memory.swapTotalBytes()));
         diskIoHistory.append(totalFilesystemIo(disk));
         if (disk != null) {
-            for (DiskSnapshot.Filesystem fs : disk.filesystems()) {
+            for (RDiskSnapshot.Filesystem fs : disk.filesystems()) {
                 FilesystemHistory history = filesystemHistory(fs.mountPoint());
                 history.read().append(mib(fs.readBytesPerSecond()));
                 history.write().append(mib(fs.writeBytesPerSecond()));
@@ -648,7 +648,7 @@ public final class DashboardPage extends Page {
     /**
      * Reads the header identity; a failure keeps the previous values instead of failing the page.
      */
-    private HostSnapshot readHost() {
+    private RHostSnapshot readHost() {
         if (hostProvider == null) {
             return snapshot.get() == null ? null : snapshot.get().host();
         }
@@ -660,7 +660,7 @@ public final class DashboardPage extends Page {
         }
     }
 
-    private void appendCoreHistories(CpuSnapshot cpu) {
+    private void appendCoreHistories(RCpuSnapshot cpu) {
         int coreCount = cpu == null ? coreHistories.get().size() : cpu.cores().size();
         ensureCoreHistories(coreCount);
         List<TimeSeriesBuffer> histories = coreHistories.get();
@@ -689,7 +689,7 @@ public final class DashboardPage extends Page {
 
     void sampleGpu() {
         try {
-            GpuReading gpu = gpuProvider.read();
+            RGpuReading gpu = gpuProvider.read();
             Double utilization = firstGpuUtilization(gpu);
             gpuHistory.append(utilization == null ? Double.NaN : utilization);
             Map<String, String> errors = new LinkedHashMap<>();
@@ -700,7 +700,7 @@ public final class DashboardPage extends Page {
                 recordProviderOk("GPU");
             }
             updateSnapshot(null, null, gpu, null, null, errors);
-            for (GpuSnapshot device : gpu.devices()) {
+            for (RGpuSnapshot device : gpu.devices()) {
                 thresholdEvent("temperature:" + device.name(), device.temperatureCelsius(), 80, 90, "GPU temperature");
             }
         } catch (InterruptedException e) {
@@ -715,11 +715,11 @@ public final class DashboardPage extends Page {
 
     void sampleServices() {
         try {
-            List<ServiceSnapshot> services = serviceProvider.list();
+            List<RServiceSnapshot> services = serviceProvider.list();
             serviceMessage.set(services.size() + " services loaded.");
             selectedService.set(Math.max(0, Math.min(selectedService.get(), services.size() - 1)));
             Set<String> currentFailed = new HashSet<>();
-            for (ServiceSnapshot service : services) {
+            for (RServiceSnapshot service : services) {
                 boolean failed = "failed".equalsIgnoreCase(service.active());
                 if (failed) {
                     currentFailed.add(service.unit());
@@ -747,22 +747,22 @@ public final class DashboardPage extends Page {
         }
     }
 
-    void updateSnapshot(CpuSnapshot cpu, MemorySnapshot memory, GpuReading gpu,
-            DiskSnapshot disk, List<ServiceSnapshot> services, Map<String, String> errors) {
+    void updateSnapshot(RCpuSnapshot cpu, RMemorySnapshot memory, RGpuReading gpu,
+            RDiskSnapshot disk, List<RServiceSnapshot> services, Map<String, String> errors) {
         updateSnapshot(cpu, memory, gpu, disk, services, errors, null);
     }
 
-    void updateSnapshot(CpuSnapshot cpu, MemorySnapshot memory, GpuReading gpu,
-            DiskSnapshot disk, List<ServiceSnapshot> services, Map<String, String> errors,
-            HostSnapshot host) {
+    void updateSnapshot(RCpuSnapshot cpu, RMemorySnapshot memory, RGpuReading gpu,
+            RDiskSnapshot disk, List<RServiceSnapshot> services, Map<String, String> errors,
+            RHostSnapshot host) {
         updateSnapshot(cpu, memory, gpu, disk, services, errors, host, null);
     }
 
-    void updateSnapshot(CpuSnapshot cpu, MemorySnapshot memory, GpuReading gpu,
-            DiskSnapshot disk, List<ServiceSnapshot> services, Map<String, String> errors,
-            HostSnapshot host, NetworkSnapshot network) {
-        DashboardSnapshot old = snapshot.get();
-        snapshot.set(new DashboardSnapshot(Instant.now(), cpu != null ? cpu : old == null ? null : old.cpu(),
+    void updateSnapshot(RCpuSnapshot cpu, RMemorySnapshot memory, RGpuReading gpu,
+            RDiskSnapshot disk, List<RServiceSnapshot> services, Map<String, String> errors,
+            RHostSnapshot host, RNetworkSnapshot network) {
+        RDashboardSnapshot old = snapshot.get();
+        snapshot.set(new RDashboardSnapshot(Instant.now(), cpu != null ? cpu : old == null ? null : old.cpu(),
                 memory != null ? memory : old == null ? null : old.memory(), gpu != null ? gpu : old == null ? null : old.gpu(),
                 disk != null ? disk : old == null ? null : old.disk(), services != null ? services : old == null ? List.of() : old.services(),
                 errors.isEmpty() && old != null ? old.errors() : errors,
@@ -778,15 +778,15 @@ public final class DashboardPage extends Page {
         }
     }
 
-    public EventLogBuffer eventLog() {
+    public EventLogBuffer TeventLog() {
         return eventLog;
     }
 
-    int selectedCard() {
+    int TselectedCard() {
         return selectedCard.get();
     }
 
-    boolean showingDetails() {
+    boolean TshowingDetails() {
         return details.get();
     }
 
@@ -795,30 +795,30 @@ public final class DashboardPage extends Page {
         return details.get() || filteringEvents;
     }
 
-    TimeSeriesBuffer.Range detailRange() {
+    TimeSeriesBuffer.Range TdetailRange() {
         return detailRange.get();
     }
 
-    boolean perCoreSelected() {
+    boolean TperCoreSelected() {
         return perCore.get();
     }
 
     int detailCursor() {
         boolean perCoreCard = perCore.get()
-                && currentCard().kind() == OverviewCard.Kind.CPU;
+                && currentCard().kind() == ROverviewCard.Kind.CPU;
         AtomicInteger cursor = perCoreCard ? selectedCoreCursor() : detailCursor;
         return cursor == null ? -1 : cursor.get();
     }
 
-    int selectedCore() {
+    int TselectedCore() {
         return selectedCore.get();
     }
 
-    boolean filesystemWriteSelected() {
+    boolean TfilesystemWriteSelected() {
         return filesystemWrite.get();
     }
 
-    int selectedFilesystem() {
+    int TselectedFilesystem() {
         return selectedFilesystem.get();
     }
 
@@ -827,7 +827,7 @@ public final class DashboardPage extends Page {
         scheduler.close();
     }
 
-    void filesystemEvent(DiskSnapshot.Filesystem filesystem) {
+    void filesystemEvent(RDiskSnapshot.Filesystem filesystem) {
         thresholdEvent("filesystem:" + filesystem.mountPoint(),
                 filesystem.utilizationPercent(), 85, 95,
                 "Filesystem " + filesystem.mountPoint());
@@ -858,13 +858,13 @@ public final class DashboardPage extends Page {
         transitions.transition(key, state, severity, message);
     }
 
-    private static double totalFilesystemIo(DiskSnapshot disk) {
+    private static double totalFilesystemIo(RDiskSnapshot disk) {
         if (disk == null) {
             return Double.NaN;
         }
         double total = 0;
         boolean available = false;
-        for (DiskSnapshot.Filesystem filesystem : disk.filesystems()) {
+        for (RDiskSnapshot.Filesystem filesystem : disk.filesystems()) {
             double value = combinedMib(filesystem);
             if (!Double.isNaN(value)) {
                 total += value;
@@ -874,7 +874,7 @@ public final class DashboardPage extends Page {
         return available ? total : Double.NaN;
     }
 
-    private static double combinedMib(DiskSnapshot.Filesystem filesystem) {
+    private static double combinedMib(RDiskSnapshot.Filesystem filesystem) {
         boolean hasRead = filesystem.readBytesPerSecond() != null;
         boolean hasWrite = filesystem.writeBytesPerSecond() != null;
         if (!hasRead && !hasWrite) {
@@ -890,7 +890,7 @@ public final class DashboardPage extends Page {
                 ? Double.NaN : bytesPerSecond / (1024.0 * 1024);
     }
 
-    private static Double firstGpuUtilization(GpuReading gpu) {
+    private static Double firstGpuUtilization(RGpuReading gpu) {
         return gpu.devices().isEmpty() ? null : gpu.devices().get(0).utilizationPercent();
     }
 
@@ -906,15 +906,15 @@ public final class DashboardPage extends Page {
                 selectedFilesystem.get());
     }
 
-    private List<FilesystemSeries> filesystemSeries() {
-        DashboardSnapshot current = snapshot.get();
+    private List<RFilesystemSeries> filesystemSeries() {
+        RDashboardSnapshot current = snapshot.get();
         if (current == null || current.disk() == null) {
             return List.of();
         }
-        List<FilesystemSeries> series = new java.util.ArrayList<>();
-        for (DiskSnapshot.Filesystem filesystem : current.disk().filesystems()) {
+        List<RFilesystemSeries> series = new java.util.ArrayList<>();
+        for (RDiskSnapshot.Filesystem filesystem : current.disk().filesystems()) {
             FilesystemHistory history = filesystemHistory(filesystem.mountPoint());
-            series.add(FilesystemSeries.from(filesystem, history.read(), history.write()));
+            series.add(RFilesystemSeries.from(filesystem, history.read(), history.write()));
         }
         return List.copyOf(series);
     }
@@ -986,8 +986,8 @@ public final class DashboardPage extends Page {
         put(graphics, x + 2, y, width - 4, " " + title + " ", accent, true);
     }
 
-    void drawCpu(TextGraphics graphics, DashboardSnapshot current, int x, int y, int width, int height) {
-        CpuSnapshot cpu = current.cpu();
+    void drawCpu(TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
+        RCpuSnapshot cpu = current.cpu();
         int row = y + 1;
         if (cpu == null) {
             put(graphics, x + 2, row, width - 4, "Unavailable: " + current.errors().getOrDefault("CPU", "no data"), RED);
@@ -1022,7 +1022,7 @@ public final class DashboardPage extends Page {
                 if (!line.isEmpty()) {
                     line.append("  ");
                 }
-                CpuSnapshot.Core value = cpu.cores().get(core);
+                RCpuSnapshot.Core value = cpu.cores().get(core);
                 line.append("C").append(value.index()).append(' ')
                         .append(percent(value.usagePercent())).append(' ')
                         .append(shortFrequency(value.frequencyHz()));
@@ -1032,8 +1032,8 @@ public final class DashboardPage extends Page {
         }
     }
 
-    void drawMemory(TextGraphics graphics, DashboardSnapshot current, int x, int y, int width, int height) {
-        MemorySnapshot memory = current.memory();
+    void drawMemory(TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
+        RMemorySnapshot memory = current.memory();
         if (memory == null) {
             put(graphics, x + 2, y + 1, width - 4,
                     "Unavailable: " + current.errors().getOrDefault("RAM", "no data"), RED);
@@ -1064,8 +1064,8 @@ public final class DashboardPage extends Page {
         }
     }
 
-    void drawGpu(TextGraphics graphics, DashboardSnapshot current, int x, int y, int width, int height) {
-        GpuReading gpu = current.gpu();
+    void drawGpu(TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
+        RGpuReading gpu = current.gpu();
         if (gpu == null || gpu.devices().isEmpty()) {
             put(graphics, x + 2, y + 1, width - 4, "No graphics device detected", MUTED);
             if (gpu != null && !gpu.errors().isEmpty()) {
@@ -1074,7 +1074,7 @@ public final class DashboardPage extends Page {
             return;
         }
         int row = y + 1;
-        for (GpuSnapshot device : gpu.devices()) {
+        for (RGpuSnapshot device : gpu.devices()) {
             if (row >= y + height - 1) {
                 break;
             }
@@ -1107,8 +1107,8 @@ public final class DashboardPage extends Page {
     }
 
     void drawServices(
-            TextGraphics graphics, DashboardSnapshot current, int x, int y, int width, int height) {
-        List<ServiceSnapshot> services = current.services();
+            TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
+        List<RServiceSnapshot> services = current.services();
         int usableRows = Math.max(0, height - 3);
         if (services.isEmpty()) {
             put(graphics, x + 2, y + 1, width - 4, serviceMessage.get(), MUTED);
@@ -1118,7 +1118,7 @@ public final class DashboardPage extends Page {
         int start = Math.max(0, Math.min(selectedService.get() - visible + 1, services.size() - visible));
         for (int row = 0; row < visible; row++) {
             int index = start + row;
-            ServiceSnapshot service = services.get(index);
+            RServiceSnapshot service = services.get(index);
             boolean selected = index == selectedService.get();
             String state = service.active().equalsIgnoreCase("active") ? "●" : "○";
             String line = state + " " + shorten(service.unit(), Math.max(8, width / 2))
@@ -1147,7 +1147,7 @@ public final class DashboardPage extends Page {
         return y + 1;
     }
 
-    private static TextColor serviceColor(ServiceSnapshot service) {
+    private static TextColor serviceColor(RServiceSnapshot service) {
         return service.active().equalsIgnoreCase("active") ? GREEN : MUTED;
     }
 

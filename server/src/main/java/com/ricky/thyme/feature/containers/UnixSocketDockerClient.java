@@ -32,7 +32,7 @@ public final class UnixSocketDockerClient implements IDockerEngineClient {
         this.socketPath = Objects.requireNonNull(socketPath, "socketPath");
     }
 
-    public Path socketPath() {
+    public Path TsocketPath() {
         return socketPath;
     }
 

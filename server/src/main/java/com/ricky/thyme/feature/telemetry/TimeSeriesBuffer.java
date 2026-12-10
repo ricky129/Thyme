@@ -107,12 +107,12 @@ public final class TimeSeriesBuffer {
     public synchronized double[] samples(Range range) { return ring(range).toArray(); }
 
     /** Returns per-bucket maxima for slow ranges; 1s returns the raw values as its peak. */
-    public synchronized double[] peaks(Range range) { return peakRing(range).toArray(); }
+    public synchronized double[] Tpeaks(Range range) { return peakRing(range).toArray(); }
 
     public synchronized int total1sSamples() { return totalTicks; }
 
     /** Returns the current (newest) tick, which can be NaN when the newest tick is missing. */
-    public synchronized double current() { return tier1s.latestValue(); }
+    public synchronized double Tcurrent() { return tier1s.latestValue(); }
 
     public synchronized double current(Range range) {
         return ring(range).latestValue();

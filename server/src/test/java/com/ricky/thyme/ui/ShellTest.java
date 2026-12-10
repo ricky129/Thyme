@@ -80,35 +80,35 @@ class ShellTest {
         };
 
         Shell shell = new Shell(page);
-        assertFalse(shell.isHelpActive());
+        assertFalse(shell.TisHelpActive());
 
         // Press '?' opens help
-        shell.testHandleKey(new com.googlecode.lanterna.input.KeyStroke('?', false, false), Runnable::run);
-        assertTrue(shell.isHelpActive());
+        shell.ThandleKey(new com.googlecode.lanterna.input.KeyStroke('?', false, false), Runnable::run);
+        assertTrue(shell.TisHelpActive());
 
         // 'q' does not quit while help is active
-        boolean stillRunning = shell.testHandleKey(new com.googlecode.lanterna.input.KeyStroke('q', false, false), Runnable::run);
+        boolean stillRunning = shell.ThandleKey(new com.googlecode.lanterna.input.KeyStroke('q', false, false), Runnable::run);
         assertTrue(stillRunning);
-        assertTrue(shell.isHelpActive());
+        assertTrue(shell.TisHelpActive());
 
         // Esc closes help
-        shell.testHandleKey(new com.googlecode.lanterna.input.KeyStroke(com.googlecode.lanterna.input.KeyType.Escape), Runnable::run);
-        assertFalse(shell.isHelpActive());
+        shell.ThandleKey(new com.googlecode.lanterna.input.KeyStroke(com.googlecode.lanterna.input.KeyType.Escape), Runnable::run);
+        assertFalse(shell.TisHelpActive());
 
         // F1 opens help
-        shell.testHandleKey(new com.googlecode.lanterna.input.KeyStroke(com.googlecode.lanterna.input.KeyType.F1), Runnable::run);
-        assertTrue(shell.isHelpActive());
+        shell.ThandleKey(new com.googlecode.lanterna.input.KeyStroke(com.googlecode.lanterna.input.KeyType.F1), Runnable::run);
+        assertTrue(shell.TisHelpActive());
 
         // '?' closes help
-        shell.testHandleKey(new com.googlecode.lanterna.input.KeyStroke('?', false, false), Runnable::run);
-        assertFalse(shell.isHelpActive());
+        shell.ThandleKey(new com.googlecode.lanterna.input.KeyStroke('?', false, false), Runnable::run);
+        assertFalse(shell.TisHelpActive());
 
         // Left mouse click closes help too
-        shell.testHandleKey(new com.googlecode.lanterna.input.KeyStroke('?', false, false), Runnable::run);
-        assertTrue(shell.isHelpActive());
-        shell.testHandleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(5, 5)),
+        shell.ThandleKey(new com.googlecode.lanterna.input.KeyStroke('?', false, false), Runnable::run);
+        assertTrue(shell.TisHelpActive());
+        shell.ThandleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(5, 5)),
                 Runnable::run, new TerminalSize(80, 24));
-        assertFalse(shell.isHelpActive());
+        assertFalse(shell.TisHelpActive());
     }
 
     @Test
@@ -121,14 +121,14 @@ class ShellTest {
         Shell shell = new Shell(registry);
         TerminalSize size = new TerminalSize(120, 35);
 
-        assertEquals("overview", registry.activeId());
-        shell.testHandleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(10, 34)),
+        assertEquals("overview", registry.TactiveId());
+        shell.ThandleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(10, 34)),
                 Runnable::run, size);
-        assertEquals("containers", registry.activeId());
+        assertEquals("containers", registry.TactiveId());
 
-        shell.testHandleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(2, 34)),
+        shell.ThandleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(2, 34)),
                 Runnable::run, size);
-        assertEquals("overview", registry.activeId());
+        assertEquals("overview", registry.TactiveId());
     }
 
     private static Page dummyPage(String title) {

@@ -58,7 +58,7 @@ Shell / Page ── schedules ──▶ Provider ── reads ──▶ OSHI, /p
 - External feature commands use `ICommandRunner`, which accepts argument lists and timeouts rather than shell command strings. `ProcessCommandRunner` drains and caps output and terminates timed-out children.
 - UI actions that mutate host state are validated before execution; Docker actions require confirmation in `ContainerPage`.
 
-For example, `DashboardPage` asks the CPU, memory, GPU, disk, and service providers for data, combines the results into `DashboardSnapshot`, and renders the available panels. The shell can continue drawing while collection runs.
+For example, `DashboardPage` asks the CPU, memory, GPU, disk, and service providers for data, combines the results into `RDashboardSnapshot`, and renders the available panels. The shell can continue drawing while collection runs.
 
 ## Source file map
 
@@ -85,10 +85,10 @@ Paths below are relative to the repository root.
 | `server/src/main/java/com/ricky/thyme/ui/Shell.java` | Owns the screen, input/render loop, refresh scheduling, and page navigation. |
 | `server/src/main/java/com/ricky/thyme/exec/ICommandRunner.java` | Interface for external feature commands, including the structured result record. |
 | `server/src/main/java/com/ricky/thyme/exec/ProcessICommandRunner.java` | Runs bounded child processes and collects their output. |
-| `server/src/main/java/com/ricky/thyme/feature/dashboard/DashboardPage.java`, `DashboardSnapshot.java` | Collects/composes system metrics and renders the main dashboard. |
+| `server/src/main/java/com/ricky/thyme/feature/dashboard/DashboardPage.java`, `RDashboardSnapshot.java` | Collects/composes system metrics and renders the main dashboard. |
 | `server/src/main/java/com/ricky/thyme/feature/cpu/` | CPU snapshot and OSHI provider. |
 | `server/src/main/java/com/ricky/thyme/feature/memory/` | Memory snapshot, OSHI provider, and standalone memory page. |
-| `server/src/main/java/com/ricky/thyme/feature/gpu/` | GPU provider contract, readings/snapshots, NVIDIA NVML support via OSHI, and Linux sysfs providers. |
+| `server/src/main/java/com/ricky/thyme/feature/gpu/` | GPU provider contract (`IGPUProvider`), immutable readings/snapshots (`RGpuReading`, `RGpuSnapshot`), stateless telemetry backends (`IGpuTelemetryBackend`, `NvidiaGPUProvider`, `AMDGPUProvider`, `IntelGPUProvider`, `LinuxDrmSysfs`), and multi-GPU provider (`OshiGpuProvider`). |
 | `server/src/main/java/com/ricky/thyme/feature/disk/` | Disk/filesystem snapshot and Linux collection provider. |
 | `server/src/main/java/com/ricky/thyme/feature/network/` | Network snapshot and provider contract (collection logic still to be implemented). |
 | `server/src/main/java/com/ricky/thyme/feature/services/` | systemd service model, provider, and standalone page implementation. |
@@ -113,11 +113,11 @@ Paths below are relative to the repository root.
 
 | Change | Main files to update | Tests or checks |
 |---|---|---|
-| Add a monitored metric | Relevant `server/.../feature/<name>/*Provider.java` and `*Snapshot.java`; connect it in `DashboardPage.java` and `DashboardSnapshot.java` | Tests under `server/src/test/java/com/ricky/thyme/feature/<name>/`; dashboard tests if composition/rendering changes |
+| Add a monitored metric | Relevant `server/.../feature/<name>/*Provider.java` and `R*Snapshot.java`; connect it in `DashboardPage.java` and `RDashboardSnapshot.java` | Tests under `server/src/test/java/com/ricky/thyme/feature/<name>/`; dashboard tests if composition/rendering changes |
 | Change dashboard layout or metric display | `server/.../feature/dashboard/DashboardPage.java`; update the snapshot only if collected data changes | Dashboard-focused tests; `server/.../ui/ShellTest.java` only if navigation/lifecycle changes |
 | Change terminal lifecycle, refresh cadence, or page navigation | `server/.../ui/Shell.java` and `Page.java` | `server/src/test/java/com/ricky/thyme/ui/ShellTest.java` |
-| Change container data or actions | `server/.../feature/containers/IContainerProvider.java`, `DockerContainerProvider.java`, `UnixSocketDockerClient.java`, `ContainerSnapshot.java`, and/or `ContainerPage.java` | Container provider tests and shell tests for navigation |
-| Change service discovery or actions | `server/.../feature/services/ServiceProvider.java`, `ServiceSnapshot.java`, and active page integration | Service provider tests and page/shell tests |
+| Change container data or actions | `server/.../feature/containers/IContainerProvider.java`, `DockerContainerProvider.java`, `UnixSocketDockerClient.java`, `RContainerSnapshot.java`, and/or `ContainerPage.java` | Container provider tests and shell tests for navigation |
+| Change service discovery or actions | `server/.../feature/services/ServiceProvider.java`, `RServiceSnapshot.java`, and active page integration | Service provider tests and page/shell tests |
 | Change local CLI options or SSH behavior | `client/.../Main.java`, `client/.../remote/ThymeConfig.java`, `SshTarget.java`, or `SshSessionLauncher.java` | `client/src/test/java/com/ricky/thyme/` and `remote/` tests |
 | Change command execution safety/limits | `server/.../exec/ICommandRunner.java` or `ProcessICommandRunner.java` | `server/src/test/java/com/ricky/thyme/exec/ProcessCommandRunnerTest.java` |
 | Change dependencies, JPMS names, or linked modules | Root `pom.xml`, module `pom.xml` files, and `module-info.java`; update the JNA Platform descriptor if that dependency changes | `./mvnw clean verify` with a full JDK; inspect the linked runtime's module list |

@@ -5,7 +5,7 @@ import java.util.List;
 
 public interface IContainerProvider {
 
-    List<ContainerSnapshot> list() throws IOException, InterruptedException;
+    List<RContainerSnapshot> list() throws IOException, InterruptedException;
 
     String logs(String id) throws IOException, InterruptedException;
 

@@ -51,15 +51,15 @@ public final class LinuxDiskProvider implements IDiskProvider {
                 commandRunner);
     }
 
-    LinuxDiskProvider(Path diskStatsPath, Path blockRoot, Path mountsPath) {
+    private LinuxDiskProvider(Path diskStatsPath, Path blockRoot, Path mountsPath) {
         this(diskStatsPath, blockRoot, mountsPath, Path.of("/"));
     }
 
-    LinuxDiskProvider(Path diskStatsPath, Path blockRoot, Path mountsPath, Path filesystemRoot) {
+    private LinuxDiskProvider(Path diskStatsPath, Path blockRoot, Path mountsPath, Path filesystemRoot) {
         this(diskStatsPath, blockRoot, mountsPath, filesystemRoot, null);
     }
 
-    LinuxDiskProvider(
+    private LinuxDiskProvider(
             Path diskStatsPath, Path blockRoot, Path mountsPath,
             Path filesystemRoot, ICommandRunner commandRunner) {
         this.diskStatsPath = diskStatsPath;
@@ -69,15 +69,29 @@ public final class LinuxDiskProvider implements IDiskProvider {
         this.commandRunner = commandRunner;
     }
 
+    static LinuxDiskProvider Tcreate(Path diskStatsPath, Path blockRoot, Path mountsPath) {
+        return new LinuxDiskProvider(diskStatsPath, blockRoot, mountsPath);
+    }
+
+    static LinuxDiskProvider Tcreate(Path diskStatsPath, Path blockRoot, Path mountsPath, Path filesystemRoot) {
+        return new LinuxDiskProvider(diskStatsPath, blockRoot, mountsPath, filesystemRoot);
+    }
+
+    static LinuxDiskProvider Tcreate(
+            Path diskStatsPath, Path blockRoot, Path mountsPath,
+            Path filesystemRoot, ICommandRunner commandRunner) {
+        return new LinuxDiskProvider(diskStatsPath, blockRoot, mountsPath, filesystemRoot, commandRunner);
+    }
+
     @Override
-    public synchronized DiskSnapshot read() throws IOException {
+    public synchronized RDiskSnapshot read() throws IOException {
         long nowNanos = System.nanoTime();
         Map<String, Counters> currentCounters = parseDiskStats(Files.readString(diskStatsPath));
-        List<DiskSnapshot.Device> devices = readDevices(currentCounters, nowNanos);
-        List<DiskSnapshot.Filesystem> filesystems = readFilesystems(currentCounters, nowNanos);
+        List<RDiskSnapshot.Device> devices = readDevices(currentCounters, nowNanos);
+        List<RDiskSnapshot.Filesystem> filesystems = readFilesystems(currentCounters, nowNanos);
         previousCounters = currentCounters;
         previousSampleNanos = nowNanos;
-        return new DiskSnapshot(devices, filesystems);
+        return new RDiskSnapshot(devices, filesystems);
     }
 
     static Map<String, Counters> parseDiskStats(String contents) throws IOException {
@@ -105,10 +119,10 @@ public final class LinuxDiskProvider implements IDiskProvider {
         return Map.copyOf(counters);
     }
 
-    static DiskSnapshot.Device calculateDevice(
+    static RDiskSnapshot.Device calculateDevice(
             String name, long sizeBytes, Counters previous, Counters current, long elapsedNanos) {
         if (previous == null || elapsedNanos <= 0 || !current.dominates(previous))
-            return new DiskSnapshot.Device(name, sizeBytes, null, null, null, null, null, null, null);
+            return new RDiskSnapshot.Device(name, sizeBytes, null, null, null, null, null, null, null);
         double elapsedSeconds = elapsedNanos / 1_000_000_000.0;
         long readOperations = current.readsCompleted - previous.readsCompleted;
         long writeOperations = current.writesCompleted - previous.writesCompleted;
@@ -117,7 +131,7 @@ public final class LinuxDiskProvider implements IDiskProvider {
         long readMillis = current.readMillis - previous.readMillis;
         long writeMillis = current.writeMillis - previous.writeMillis;
         long ioMillis = current.ioMillis - previous.ioMillis;
-        return new DiskSnapshot.Device(
+        return new RDiskSnapshot.Device(
                 name,
                 sizeBytes,
                 readSectors * (double) BYTES_PER_SECTOR / elapsedSeconds,
@@ -129,12 +143,12 @@ public final class LinuxDiskProvider implements IDiskProvider {
                 writeOperations == 0 ? null : writeMillis / (double) writeOperations);
     }
 
-    private List<DiskSnapshot.Device> readDevices(Map<String, Counters> current, long nowNanos)
+    private List<RDiskSnapshot.Device> readDevices(Map<String, Counters> current, long nowNanos)
             throws IOException {
         if (!Files.isDirectory(blockRoot))
             throw new IOException("sysfs block directory is unavailable: " + blockRoot);
         long elapsedNanos = previousSampleNanos == 0 ? 0 : nowNanos - previousSampleNanos;
-        List<DiskSnapshot.Device> devices = new ArrayList<>();
+        List<RDiskSnapshot.Device> devices = new ArrayList<>();
         try (Stream<Path> paths = Files.list(blockRoot)) {
             for (Path devicePath : paths.sorted().toList()) {
                 String name = devicePath.getFileName().toString();
@@ -170,10 +184,10 @@ public final class LinuxDiskProvider implements IDiskProvider {
         return List.copyOf(devices);
     }
 
-    private List<DiskSnapshot.Filesystem> readFilesystems(Map<String, Counters> current, long nowNanos)
+    private List<RDiskSnapshot.Filesystem> readFilesystems(Map<String, Counters> current, long nowNanos)
             throws IOException {
         Set<String> seenMountPoints = new HashSet<>();
-        List<DiskSnapshot.Filesystem> filesystems = new ArrayList<>();
+        List<RDiskSnapshot.Filesystem> filesystems = new ArrayList<>();
         for (String line : Files.readAllLines(mountsPath)) {
             String[] fields = line.split("\\s+");
             if (fields.length < 3)
@@ -207,7 +221,7 @@ public final class LinuxDiskProvider implements IDiskProvider {
         return List.copyOf(filesystems);
     }
 
-    private DiskSnapshot.Filesystem filesystemSnapshot(
+    private RDiskSnapshot.Filesystem filesystemSnapshot(
             String source,
             String mountPoint,
             String type,
@@ -218,7 +232,7 @@ public final class LinuxDiskProvider implements IDiskProvider {
             Map<String, Counters> current,
             long nowNanos) {
         if (backing.isEmpty() || previousSampleNanos == 0 || nowNanos <= previousSampleNanos) {
-            return new DiskSnapshot.Filesystem(source, mountPoint, type, total, available, used,
+            return new RDiskSnapshot.Filesystem(source, mountPoint, type, total, available, used,
                     backing, null, null, null, null, null);
         }
         long elapsed = nowNanos - previousSampleNanos;
@@ -235,7 +249,7 @@ public final class LinuxDiskProvider implements IDiskProvider {
             Counters after = current.get(device);
             if (before == null || after == null || !after.dominates(before))
                 continue;
-            DiskSnapshot.Device sample = calculateDevice(device, 0, before, after, elapsed);
+            RDiskSnapshot.Device sample = calculateDevice(device, 0, before, after, elapsed);
             readRate += sample.readBytesPerSecond() == null ? 0 : sample.readBytesPerSecond();
             writeRate += sample.writeBytesPerSecond() == null ? 0 : sample.writeBytesPerSecond();
             utilization += sample.utilizationPercent() == null ? 0 : sample.utilizationPercent();
@@ -246,10 +260,10 @@ public final class LinuxDiskProvider implements IDiskProvider {
             measured++;
         }
         if (measured == 0) {
-            return new DiskSnapshot.Filesystem(source, mountPoint, type, total, available, used,
+            return new RDiskSnapshot.Filesystem(source, mountPoint, type, total, available, used,
                     backing, null, null, null, null, null);
         }
-        return new DiskSnapshot.Filesystem(
+        return new RDiskSnapshot.Filesystem(
                 source, mountPoint, type, total, available, used, backing,
                 readRate, writeRate, utilization / measured,
                 readOps == 0 ? null : readMillis / (double) readOps,

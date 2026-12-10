@@ -35,16 +35,20 @@ public final class DockerContainerProvider implements IContainerProvider {
         this(new UnixSocketDockerClient(socketPath));
     }
 
-    public DockerContainerProvider(IDockerEngineClient client) {
+    private DockerContainerProvider(IDockerEngineClient client) {
         this.client = Objects.requireNonNull(client, "client");
     }
 
-    IDockerEngineClient client() {
+    public static DockerContainerProvider Tcreate(IDockerEngineClient client) {
+        return new DockerContainerProvider(client);
+    }
+
+    IDockerEngineClient Tclient() {
         return client;
     }
 
     @Override
-    public List<ContainerSnapshot> list() throws IOException, InterruptedException {
+    public List<RContainerSnapshot> list() throws IOException, InterruptedException {
         Response response = client.request("GET", "/containers/json?all=1");
         if (response.statusCode() != 200)
             throw new IOException("Docker returned HTTP " + response.statusCode() + " listing containers");
@@ -52,7 +56,7 @@ public final class DockerContainerProvider implements IContainerProvider {
         if (!array.isArray() || array.isEmpty())
             return List.of();
 
-        List<Future<ContainerSnapshot>> tasks = new ArrayList<>();
+        List<Future<RContainerSnapshot>> tasks = new ArrayList<>();
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (JsonNode summary : array)
                 tasks.add(executor.submit(() -> {
@@ -179,7 +183,7 @@ public final class DockerContainerProvider implements IContainerProvider {
                         }
                     }
 
-                    return new ContainerSnapshot(
+                    return new RContainerSnapshot(
                             id,
                             name,
                             image,
@@ -197,8 +201,8 @@ public final class DockerContainerProvider implements IContainerProvider {
                             icon);
                 }));
 
-            List<ContainerSnapshot> snapshots = new ArrayList<>(tasks.size());
-            for (Future<ContainerSnapshot> task : tasks) {
+            List<RContainerSnapshot> snapshots = new ArrayList<>(tasks.size());
+            for (Future<RContainerSnapshot> task : tasks) {
                 try {
                     snapshots.add(task.get());
                 } catch (ExecutionException e) {

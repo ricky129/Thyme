@@ -37,11 +37,11 @@ public final class PageRegistry implements AutoCloseable {
         return entries.get(activeIndex).page();
     }
 
-    public String activeId() {
+    public String TactiveId() {
         return entries.get(activeIndex).id();
     }
 
-    public int activeIndex() {
+    public int TactiveIndex() {
         return activeIndex;
     }
 

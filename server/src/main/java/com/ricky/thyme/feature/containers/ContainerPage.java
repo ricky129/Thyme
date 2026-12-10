@@ -44,7 +44,7 @@ public final class ContainerPage extends Page {
     private final AtomicInteger scrollRow = new AtomicInteger();
     private final MetricScheduler scheduler = new MetricScheduler();
     private final EventLogBuffer eventLog = new EventLogBuffer();
-    private final AtomicReference<List<ContainerSnapshot>> containers = new AtomicReference<>(List.of());
+    private final AtomicReference<List<RContainerSnapshot>> containers = new AtomicReference<>(List.of());
     private final AtomicReference<String> error = new AtomicReference<>();
     private final AtomicReference<String> logs = new AtomicReference<>();
     private final AtomicBoolean loading = new AtomicBoolean();
@@ -61,8 +61,8 @@ public final class ContainerPage extends Page {
     private boolean filtering;
     private String filterQuery = "";
 
-    public ContainerPage(IContainerProvider provider) {
-        this(provider, ContainerIconCache.inMemory());
+    public static ContainerPage Tcreate(IContainerProvider provider) {
+        return new ContainerPage(provider, ContainerIconCache.inMemory());
     }
 
     public ContainerPage(IContainerProvider provider, ContainerIconCache iconCache) {
@@ -97,7 +97,7 @@ public final class ContainerPage extends Page {
         background.set(null);
     }
 
-    public EventLogBuffer eventLog() {
+    public EventLogBuffer TeventLog() {
         return eventLog;
     }
 
@@ -228,13 +228,13 @@ public final class ContainerPage extends Page {
             case 'l' -> switchContainer(1);
             case 'r' -> requestAction("restart");
             case 's' -> {
-                ContainerSnapshot c = selectedContainer();
+                RContainerSnapshot c = selectedContainer();
                 if (c != null && "running".equalsIgnoreCase(c.state())) {
                     requestAction("stop");
                 }
             }
             case 'a' -> {
-                ContainerSnapshot c = selectedContainer();
+                RContainerSnapshot c = selectedContainer();
                 if (c != null && !"running".equalsIgnoreCase(c.state())) {
                     requestAction("start");
                 }
@@ -363,14 +363,14 @@ public final class ContainerPage extends Page {
         }
     }
 
-    private List<ContainerSnapshot> filteredContainers() {
-        List<ContainerSnapshot> list = containers.get();
+    private List<RContainerSnapshot> filteredContainers() {
+        List<RContainerSnapshot> list = containers.get();
         if (filterQuery.isEmpty()) {
             return list;
         }
         String q = filterQuery.toLowerCase(Locale.ROOT);
-        List<ContainerSnapshot> result = new ArrayList<>();
-        for (ContainerSnapshot c : list) {
+        List<RContainerSnapshot> result = new ArrayList<>();
+        for (RContainerSnapshot c : list) {
             if ((c.name() != null && c.name().toLowerCase(Locale.ROOT).contains(q))
                     || (c.image() != null && c.image().toLowerCase(Locale.ROOT).contains(q))
                     || (c.state() != null && c.state().toLowerCase(Locale.ROOT).contains(q))) {
@@ -393,7 +393,7 @@ public final class ContainerPage extends Page {
     }
 
     private void switchContainer(int delta) {
-        List<ContainerSnapshot> list = filteredContainers();
+        List<RContainerSnapshot> list = filteredContainers();
         if (list.isEmpty()) {
             return;
         }
@@ -417,13 +417,13 @@ public final class ContainerPage extends Page {
         try {
             executor.execute(() -> {
                 try {
-                    List<ContainerSnapshot> next = provider.list();
-                    Map<String, ContainerSnapshot> previous = new HashMap<>();
-                    for (ContainerSnapshot item : containers.get()) {
+                    List<RContainerSnapshot> next = provider.list();
+                    Map<String, RContainerSnapshot> previous = new HashMap<>();
+                    for (RContainerSnapshot item : containers.get()) {
                         previous.put(item.id(), item);
                     }
-                    for (ContainerSnapshot item : next) {
-                        ContainerSnapshot old = previous.get(item.id());
+                    for (RContainerSnapshot item : next) {
+                        RContainerSnapshot old = previous.get(item.id());
                         String state = item.state().toLowerCase(Locale.ROOT);
                         if (old != null && !old.state().equalsIgnoreCase(item.state())
                                 && ("exited".equals(state) || "stopped".equals(state))) {
@@ -482,7 +482,7 @@ public final class ContainerPage extends Page {
     }
 
     private void requestAction(String action) {
-        ContainerSnapshot container = selectedContainer();
+        RContainerSnapshot container = selectedContainer();
         if (container == null) {
             return;
         }
@@ -492,7 +492,7 @@ public final class ContainerPage extends Page {
 
     private void executePendingAction() {
         String action = pendingAction;
-        ContainerSnapshot container = selectedContainer();
+        RContainerSnapshot container = selectedContainer();
         pendingAction = null;
         if (action == null || container == null) {
             return;
@@ -514,10 +514,10 @@ public final class ContainerPage extends Page {
                     boolean nowRunning = "start".equals(action);
                     String newState = nowRunning ? "running" : "exited";
                     String newStatus = nowRunning ? "Up" : "Exited";
-                    List<ContainerSnapshot> updated = new ArrayList<>();
-                    for (ContainerSnapshot item : containers.get()) {
+                    List<RContainerSnapshot> updated = new ArrayList<>();
+                    for (RContainerSnapshot item : containers.get()) {
                         if (container.id().equals(item.id())) {
-                            updated.add(new ContainerSnapshot(
+                            updated.add(new RContainerSnapshot(
                                     item.id(), item.name(), item.image(), newState, newStatus,
                                     item.runningFor(), item.restartCount(), item.exitCode(),
                                     nowRunning ? item.cpuPercent() : null,
@@ -549,7 +549,7 @@ public final class ContainerPage extends Page {
     }
 
     private void loadLogs() {
-        ContainerSnapshot container = selectedContainer();
+        RContainerSnapshot container = selectedContainer();
         Executor executor = background.get();
         if (container == null || executor == null) {
             return;
@@ -570,24 +570,24 @@ public final class ContainerPage extends Page {
         });
     }
 
-    ContainerSnapshot selectedContainer() {
-        List<ContainerSnapshot> current = filteredContainers();
+    RContainerSnapshot selectedContainer() {
+        List<RContainerSnapshot> current = filteredContainers();
         int index = selected.get();
         return index < 0 || index >= current.size() ? null : current.get(index);
     }
 
-    void setContainers(List<ContainerSnapshot> list) {
+    void TsetContainers(List<RContainerSnapshot> list) {
         this.containers.set(list);
         syncSelectedIndexFromId();
     }
 
     private void syncSelectedId() {
-        ContainerSnapshot current = selectedContainer();
+        RContainerSnapshot current = selectedContainer();
         selectedId.set(current == null ? null : current.id());
     }
 
     private void syncSelectedIndexFromId() {
-        List<ContainerSnapshot> current = filteredContainers();
+        List<RContainerSnapshot> current = filteredContainers();
         if (current.isEmpty()) {
             selected.set(0);
             selectedId.set(null);
@@ -784,12 +784,12 @@ public final class ContainerPage extends Page {
     private void drawBody(TextGraphics graphics, TerminalSize size) {
         int width = size.getColumns();
         int y = 2;
-        List<ContainerSnapshot> all = containers.get();
-        List<ContainerSnapshot> list = filteredContainers();
+        List<RContainerSnapshot> all = containers.get();
+        List<RContainerSnapshot> list = filteredContainers();
         long total = all.size();
         long running = all.stream().filter(c -> "running".equalsIgnoreCase(c.state())).count();
         long stopped = total - running;
-        long restarts = all.stream().mapToInt(ContainerSnapshot::restartCount).sum();
+        long restarts = all.stream().mapToInt(RContainerSnapshot::restartCount).sum();
 
         if (showsKpis(size)) {
             int kpiH = 4;
@@ -850,7 +850,7 @@ public final class ContainerPage extends Page {
         }
     }
 
-    private void drawContainerCard(TextGraphics graphics, CardRect card, ContainerSnapshot c,
+    private void drawContainerCard(TextGraphics graphics, CardRect card, RContainerSnapshot c,
             boolean isSelected) {
         graphics.setBackgroundColor(Theme.PAGE);
         Panel.draw(graphics, card.x(), card.y(), card.width(), card.height(), null,
@@ -889,7 +889,7 @@ public final class ContainerPage extends Page {
     }
 
     private void drawDetailOverlay(TextGraphics graphics, int termW, int termH) {
-        ContainerSnapshot c = selectedContainer();
+        RContainerSnapshot c = selectedContainer();
         if (c == null) {
             return;
         }
@@ -1021,7 +1021,7 @@ public final class ContainerPage extends Page {
     }
 
     private void drawConfirmOverlay(TextGraphics graphics, int termW, int termH) {
-        ContainerSnapshot c = selectedContainer();
+        RContainerSnapshot c = selectedContainer();
         String cName = c != null ? c.name() : "container";
         List<String> lines = List.of(
                 "Are you sure you want to " + pendingAction + " " + cName + "?",

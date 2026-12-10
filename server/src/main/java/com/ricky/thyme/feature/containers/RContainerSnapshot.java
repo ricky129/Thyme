@@ -1,6 +1,6 @@
 package com.ricky.thyme.feature.containers;
 
-public record ContainerSnapshot(
+public record RContainerSnapshot(
         String id,
         String name,
         String image,
@@ -16,7 +16,7 @@ public record ContainerSnapshot(
         String blockIo,
         String processCount,
         String icon) {
-    public ContainerSnapshot(
+    public RContainerSnapshot(
             String id, String name, String image, String state, String status,
             String runningFor, int restartCount, Integer exitCode, String cpuPercent,
             String memoryUsage, String memoryPercent, String networkIo, String blockIo,
@@ -25,7 +25,7 @@ public record ContainerSnapshot(
                 memoryUsage, memoryPercent, networkIo, blockIo, processCount, null);
     }
 
-    public ContainerSnapshot {
+    public RContainerSnapshot {
         if (id == null || !id.matches("[0-9a-f]{12,64}")
                 || name == null || name.isBlank()
                 || image == null || state == null || status == null)

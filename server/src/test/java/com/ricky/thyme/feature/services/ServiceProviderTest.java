@@ -30,7 +30,7 @@ class ServiceProviderTest {
                 "systemctl", "list-units", "--type=service", "--all", "--no-pager", "--output=json"),
                 invoked.get());
         assertEquals(
-                List.of(new ServiceSnapshot("nginx.service", "loaded", "active", "running", "Web server")),
+                List.of(new RServiceSnapshot("nginx.service", "loaded", "active", "running", "Web server")),
                 services);
     }
 

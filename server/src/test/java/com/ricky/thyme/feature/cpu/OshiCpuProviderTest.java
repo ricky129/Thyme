@@ -23,7 +23,7 @@ class OshiCpuProviderTest {
 
     @Test
     void readsSnapshotFromOshi() {
-        CpuSnapshot snapshot = new OshiCpuProvider().read();
+        RCpuSnapshot snapshot = new OshiCpuProvider().read();
         assertNotNull(snapshot.model());
         assertTrue(snapshot.logicalProcessors() >= 1);
         assertEquals(snapshot.logicalProcessors(), snapshot.cores().size());

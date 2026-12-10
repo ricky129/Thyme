@@ -28,7 +28,7 @@ class LinuxDiskProviderTest {
                         + "/dev/sda3 /efi vfat rw 0 0\n"
                         + "tmpfs /run tmpfs rw 0 0\n");
 
-        var snapshot = new LinuxDiskProvider(diskStats, blockRoot, mounts).read();
+        var snapshot = LinuxDiskProvider.Tcreate(diskStats, blockRoot, mounts).read();
 
         assertTrue(snapshot.filesystems().isEmpty());
     }
@@ -51,11 +51,11 @@ class LinuxDiskProviderTest {
                         + "binfmt_misc /proc/sys/fs/binfmt_misc binfmt_misc rw 0 0\n"
                         + "tmpfs /run tmpfs rw 0 0\n");
 
-        var snapshot = new LinuxDiskProvider(diskStats, blockRoot, mounts, root).read();
+        var snapshot = LinuxDiskProvider.Tcreate(diskStats, blockRoot, mounts, root).read();
 
         assertEquals(List.of("/", "/mnt/media_drive"),
                 snapshot.filesystems().stream()
-                        .map(DiskSnapshot.Filesystem::mountPoint).toList());
+                        .map(RDiskSnapshot.Filesystem::mountPoint).toList());
     }
 
     @Test
@@ -78,7 +78,7 @@ class LinuxDiskProviderTest {
         Files.writeString(diskStats,
                 "8 0 sda 10 0 100 50 20 0 200 40 0 60 90\n"
                         + "8 1 sda1 5 0 50 25 10 0 100 20 0 30 45\n");
-        var provider = new LinuxDiskProvider(diskStats, blockRoot, mounts);
+        var provider = LinuxDiskProvider.Tcreate(diskStats, blockRoot, mounts);
         var first = provider.read();
         assertNull(first.devices().getFirst().readBytesPerSecond());
         assertEquals(1000L * 512, first.devices().getFirst().sizeBytes());
@@ -154,7 +154,7 @@ class LinuxDiskProviderTest {
                         + "devid 1 size 100000 used 1000 path /dev/sda1\n"
                         + "devid 2 size 100000 used 1000 path /dev/sdb1\n",
                 "");
-        var provider = new LinuxDiskProvider(diskStats, blockRoot, mounts, Path.of("/"), btrfs);
+        var provider = LinuxDiskProvider.Tcreate(diskStats, blockRoot, mounts, Path.of("/"), btrfs);
         provider.read();
         Files.writeString(diskStats,
                 "8 1 sda1 12 0 300 70 22 0 400 60 0 100 150\n"

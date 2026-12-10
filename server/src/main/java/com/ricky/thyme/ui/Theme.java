@@ -154,7 +154,7 @@ public final class Theme {
      * @param percent utilisation in [0, 100], or {@code null} if unavailable
      * @return {@link #CRITICAL}, {@link #WARM} or {@link #INK}
      */
-    public static TextColor filesystemColor(Double percent) {
+    public static TextColor TfilesystemColor(Double percent) {
         if (percent == null)   return INK_MUTED;
         if (percent >= FS_CRIT)  return CRITICAL;
         if (percent >= FS_WARN)  return WARM;

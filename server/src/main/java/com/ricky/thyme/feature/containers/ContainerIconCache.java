@@ -79,20 +79,24 @@ public final class ContainerIconCache {
      * Source of SVG documents, injectable so tests never touch the network.
      */
     @FunctionalInterface
-    public interface SvgFetcher {
+    public interface TSvgFetcher {
 
         Optional<String> fetch(String slug);
     }
 
     private final Path cacheFile;
-    private final SvgFetcher fetcher;
+    private final TSvgFetcher fetcher;
     private final Map<String, Icon> icons = new ConcurrentHashMap<>();
     private final Map<String, Long> missing = new ConcurrentHashMap<>();
 
-    public ContainerIconCache(Path cacheFile, SvgFetcher fetcher) {
+    private ContainerIconCache(Path cacheFile, TSvgFetcher fetcher) {
         this.cacheFile = cacheFile;
         this.fetcher = fetcher;
         load();
+    }
+
+    public static ContainerIconCache Tcreate(Path cacheFile, TSvgFetcher fetcher) {
+        return new ContainerIconCache(cacheFile, fetcher);
     }
 
     /**
@@ -114,7 +118,7 @@ public final class ContainerIconCache {
         return new ContainerIconCache(null, slug -> Optional.empty());
     }
 
-    private static SvgFetcher httpFetcher() {
+    private static TSvgFetcher httpFetcher() {
         HttpClient client = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build();
         return slug -> {
             try {
@@ -159,7 +163,7 @@ public final class ContainerIconCache {
     /**
      * Slugs to try for a container, best match first.
      */
-    public static List<String> candidateSlugs(ContainerSnapshot container) {
+    public static List<String> candidateSlugs(RContainerSnapshot container) {
         Set<String> slugs = new LinkedHashSet<>();
         String label = container.icon();
         if (label != null && !label.isBlank()) {
@@ -229,7 +233,7 @@ public final class ContainerIconCache {
     /**
      * The cached icon for a container, or {@link #PLACEHOLDER}.
      */
-    public Icon resolve(ContainerSnapshot container) {
+    public Icon resolve(RContainerSnapshot container) {
         for (String slug : candidateSlugs(container)) {
             Icon icon = icons.get(slug);
             if (icon != null) {
@@ -242,8 +246,8 @@ public final class ContainerIconCache {
     /**
      * Whether {@link #sync(List)} could still find an icon for some container.
      */
-    public boolean needsSync(List<ContainerSnapshot> containers) {
-        for (ContainerSnapshot container : containers) {
+    public boolean needsSync(List<RContainerSnapshot> containers) {
+        for (RContainerSnapshot container : containers) {
             if (resolve(container) == PLACEHOLDER && hasFetchableSlug(container)) {
                 return true;
             }
@@ -251,7 +255,7 @@ public final class ContainerIconCache {
         return false;
     }
 
-    private boolean hasFetchableSlug(ContainerSnapshot container) {
+    private boolean hasFetchableSlug(RContainerSnapshot container) {
         for (String slug : candidateSlugs(container)) {
             if (!isFreshlyMissing(slug)) {
                 return true;
@@ -270,10 +274,10 @@ public final class ContainerIconCache {
      *
      * @return {@code true} when at least one new icon is now available
      */
-    public boolean sync(List<ContainerSnapshot> containers) {
+    public boolean sync(List<RContainerSnapshot> containers) {
         boolean iconsChanged = false;
         boolean dirty = false;
-        for (ContainerSnapshot container : containers) {
+        for (RContainerSnapshot container : containers) {
             if (resolve(container) != PLACEHOLDER) {
                 continue;
             }

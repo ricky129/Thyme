@@ -78,18 +78,18 @@ class ThemeTest {
 
     @Test
     void filesystemColorWarn() {
-        assertEquals(Theme.WARM, Theme.filesystemColor(85.0));
-        assertEquals(Theme.WARM, Theme.filesystemColor(94.9));
+        assertEquals(Theme.WARM, Theme.TfilesystemColor(85.0));
+        assertEquals(Theme.WARM, Theme.TfilesystemColor(94.9));
     }
 
     @Test
     void filesystemColorCritical() {
-        assertEquals(Theme.CRITICAL, Theme.filesystemColor(95.0));
+        assertEquals(Theme.CRITICAL, Theme.TfilesystemColor(95.0));
     }
 
     @Test
     void filesystemColorNormal() {
-        assertEquals(Theme.INK, Theme.filesystemColor(50.0));
+        assertEquals(Theme.INK, Theme.TfilesystemColor(50.0));
     }
 
     // ── temperatureColor ─────────────────────────────────────────────────────

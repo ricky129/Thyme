@@ -22,7 +22,7 @@ class LineChartTest {
     void braillePlotDrawsADotMatrixInsteadOfSolidBlocks() throws Exception {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
-            LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
                     ramp(40), 100, Theme.CPU_SERIES, -1, null, true);
             screen.refresh();
 
@@ -44,7 +44,7 @@ class LineChartTest {
     void blockFallbackStillDrawsSolidColumns() throws Exception {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
-            LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
                     ramp(40), 100, Theme.CPU_SERIES, -1, null, false);
             screen.refresh();
 
@@ -63,7 +63,7 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             double[] zeros = new double[40];
-            LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
                     zeros, 100, Theme.CPU_SERIES, -1, null, true);
             screen.refresh();
 
@@ -82,7 +82,7 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             double[] samples = ramp(10);
-            LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
                     samples, 100, Theme.CPU_SERIES, samples.length - 1, null, true);
             screen.refresh();
 
@@ -117,7 +117,7 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             double[] samples = ramp(20);
-            LineChart.drawMulti(screen.newTextGraphics(), 0, 0, 40, 12, "RAM", "%",
+            LineChart.TdrawMulti(screen.newTextGraphics(), 0, 0, 40, 12, "RAM", "%",
                     List.of(new LineChart.Series("used", samples, Theme.MEMORY_SERIES, false),
                             new LineChart.Series("swap", samples, Theme.SWAP_SERIES, true)),
                     100, -1, null, true);

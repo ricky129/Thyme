@@ -1,11 +1,11 @@
 package com.ricky.thyme.feature.memory;
 
-public record MemorySnapshot(
+public record RMemorySnapshot(
         long totalBytes,
         long usedBytes,
         long swapTotalBytes,
         long swapUsedBytes) {
-    public MemorySnapshot {
+    public RMemorySnapshot {
         if (usedBytes < 0 || usedBytes > totalBytes)
             throw new IllegalArgumentException("invalid RAM values");
         if (swapUsedBytes < 0 || swapUsedBytes > swapTotalBytes)

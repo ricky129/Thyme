@@ -116,7 +116,7 @@ class WidgetSmokeTest {
             double[] samples = new double[60];
             for (int i = 0; i < 60; i++) samples[i] = i * 1.5;
             assertDoesNotThrow(() ->
-                    LineChart.draw(screen.newTextGraphics(), 0, 0, 80, 12,
+                    LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 80, 12,
                             "CPU · 15M", "%", samples, 100, Theme.PRIMARY,
                             -1, null, false));
         }
@@ -127,7 +127,7 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(60, 10, termOut)) {
             assertDoesNotThrow(() ->
-                    LineChart.draw(screen.newTextGraphics(), 0, 0, 60, 10,
+                    LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 60, 10,
                             "RAM · 1H", "%", new double[]{}, 100, Theme.SECONDARY,
                             -1, null, false));
         }
@@ -138,7 +138,7 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(10, 3, termOut)) {
             assertDoesNotThrow(() ->
-                    LineChart.draw(screen.newTextGraphics(), 0, 0, 5, 3,
+                    LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 5, 3,
                             "X", "%", new double[]{50}, 100, Theme.PRIMARY,
                             -1, null, false));
         }
