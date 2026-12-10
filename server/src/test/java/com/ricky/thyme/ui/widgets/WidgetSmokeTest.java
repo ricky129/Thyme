@@ -28,7 +28,7 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(60, 3, termOut)) {
             assertDoesNotThrow(() -> Gauge.draw(
-                    screen.newTextGraphics(), 0, 0, 60, "CPU", 42.0, "42%", Theme.PRIMARY));
+                    screen.newTextGraphics(), 0, 0, 60, "CPU", 42.0, "42%", Theme.primary()));
         }
     }
 
@@ -37,7 +37,7 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(40, 3, termOut)) {
             assertDoesNotThrow(() -> Gauge.draw(
-                    screen.newTextGraphics(), 0, 0, 40, "RAM", null, "n/a", Theme.INK_MUTED));
+                    screen.newTextGraphics(), 0, 0, 40, "RAM", null, "n/a", Theme.inkMuted()));
         }
     }
 
@@ -46,7 +46,7 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(10, 2, termOut)) {
             assertDoesNotThrow(() -> Gauge.draw(
-                    screen.newTextGraphics(), 0, 0, 3, "X", 50.0, "50%", Theme.WARM));
+                    screen.newTextGraphics(), 0, 0, 3, "X", 50.0, "50%", Theme.warm()));
         }
     }
 
@@ -57,7 +57,7 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(20, 2, termOut)) {
             assertDoesNotThrow(() ->
-                    StatusPill.draw(screen.newTextGraphics(), 0, 0, 20, Theme.GOOD, "good"));
+                    StatusPill.draw(screen.newTextGraphics(), 0, 0, 20, Theme.good(), "good"));
         }
     }
 
@@ -65,7 +65,7 @@ class WidgetSmokeTest {
     void statusPillDotCharRendered() throws Exception {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(20, 2, termOut)) {
-            StatusPill.draw(screen.newTextGraphics(), 0, 0, 20, Theme.GOOD, "good");
+            StatusPill.draw(screen.newTextGraphics(), 0, 0, 20, Theme.good(), "good");
             screen.refresh();
             assertEquals('●', termOut[0].getCharacter(0, 0).getCharacter());
         }
@@ -116,8 +116,8 @@ class WidgetSmokeTest {
             double[] samples = new double[60];
             for (int i = 0; i < 60; i++) samples[i] = i * 1.5;
             assertDoesNotThrow(() ->
-                    LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 80, 12,
-                            "CPU · 15M", "%", samples, 100, Theme.PRIMARY,
+                    LineChart.testDraw(screen.newTextGraphics(), 0, 0, 80, 12,
+                            "CPU · 15M", "%", samples, 100, Theme.primary(),
                             -1, null, false));
         }
     }
@@ -127,8 +127,8 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(60, 10, termOut)) {
             assertDoesNotThrow(() ->
-                    LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 60, 10,
-                            "RAM · 1H", "%", new double[]{}, 100, Theme.SECONDARY,
+                    LineChart.testDraw(screen.newTextGraphics(), 0, 0, 60, 10,
+                            "RAM · 1H", "%", new double[]{}, 100, Theme.secondary(),
                             -1, null, false));
         }
     }
@@ -138,8 +138,8 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(10, 3, termOut)) {
             assertDoesNotThrow(() ->
-                    LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 5, 3,
-                            "X", "%", new double[]{50}, 100, Theme.PRIMARY,
+                    LineChart.testDraw(screen.newTextGraphics(), 0, 0, 5, 3,
+                            "X", "%", new double[]{50}, 100, Theme.primary(),
                             -1, null, false));
         }
     }
@@ -155,7 +155,7 @@ class WidgetSmokeTest {
             String[] fmts   = {"12.4M/s", "4.1M/s", "0.0M/s"};
             assertDoesNotThrow(() ->
                     BarChart.draw(screen.newTextGraphics(), 0, 0, 60, 5,
-                            labels, vals, 20.0, fmts, Theme.PRIMARY));
+                            labels, vals, 20.0, fmts, Theme.primary()));
         }
     }
 
@@ -166,8 +166,8 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(60, 10, termOut)) {
             var entries = List.of(
-                    new EventLog.Entry("14:03:21", Theme.CRITICAL, "sshd.service failed"),
-                    new EventLog.Entry("14:05:00", Theme.WARM,     "CPU above 80%"));
+                    new EventLog.Entry("14:03:21", Theme.critical(), "sshd.service failed"),
+                    new EventLog.Entry("14:05:00", Theme.warm(),     "CPU above 80%"));
             assertDoesNotThrow(() ->
                     EventLog.draw(screen.newTextGraphics(), 0, 0, 60, 10,
                             "Events · 2", entries));

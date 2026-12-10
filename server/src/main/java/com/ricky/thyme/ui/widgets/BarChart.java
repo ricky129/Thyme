@@ -19,8 +19,8 @@ import com.ricky.thyme.ui.Theme;
  */
 public final class BarChart {
 
-    private static final String FULL  = "█";
-    private static final String EMPTY = "░";
+    private static final String FULL  = "━";
+    private static final String EMPTY = "─";
 
     private BarChart() {}
 
@@ -75,7 +75,7 @@ public final class BarChart {
             String fmt = (formatted != null && row < formatted.length) ? formatted[row] : null;
 
             // Label
-            Theme.put(g, x, ry, labelW, lbl, Theme.INK_SECONDARY);
+            Theme.put(g, x, ry, labelW, lbl, Theme.inkSecondary());
 
             // Bar
             if (barW > 0 && max > 0) {
@@ -84,7 +84,7 @@ public final class BarChart {
                 if (filled > 0)
                     Theme.put(g, col, ry, filled, FULL.repeat(filled), color);
                 if (filled < barW)
-                    Theme.put(g, col + filled, ry, barW - filled, EMPTY.repeat(barW - filled), Theme.BASELINE);
+                    Theme.put(g, col + filled, ry, barW - filled, EMPTY.repeat(barW - filled), Theme.baseline());
             }
 
             // Value

@@ -10,6 +10,8 @@ import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
 import com.ricky.thyme.feature.cpu.RCpuSnapshot;
+import com.ricky.thyme.feature.gpu.RGpuReading;
+import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
@@ -34,7 +36,7 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(terminal)) {
                 screen.startScreen();
-                assertDoesNotThrow(() -> DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size,
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size,
                         snapshot, cpu, memory, events, null));
                 screen.refresh();
                 String text = terminalText(terminal);
@@ -94,7 +96,7 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(terminal)) {
                 screen.startScreen();
-                DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, snapshot(),
+                DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, snapshot(),
                         history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                         new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                         new EventLogBuffer(), null, 0, true,
@@ -113,7 +115,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, null,
+            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, null,
                     new TimeSeriesBuffer(), new TimeSeriesBuffer(), new EventLogBuffer(), null);
             screen.refresh();
             assertTrue(terminalText(terminal).contains("at least 48x15"));
@@ -126,7 +128,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, snapshot(), history(42),
+            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, snapshot(), history(42),
                     history(68), null, null, null, new EventLogBuffer(), null, 4, true);
             screen.refresh();
             assertTrue(terminalText(terminal).contains("history unavailable for this metric"));
@@ -139,7 +141,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, snapshot(), history(42),
+            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, snapshot(), history(42),
                     history(68), history(54), new TimeSeriesBuffer(), history(3),
                     new EventLogBuffer(), null, 0, true,
                     com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range.ONE_HOUR,
@@ -163,7 +165,7 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal overviewTerminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(overviewTerminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, lowSnapshot,
+            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, lowSnapshot,
                     lowHistory, lowHistory, new EventLogBuffer(), null, 0, false);
             screen.refresh();
             String overviewText = terminalText(overviewTerminal);
@@ -174,11 +176,143 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal detailTerminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(detailTerminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.Tdraw(screen.newTextGraphics(), size, lowSnapshot,
+            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, lowSnapshot,
                     lowHistory, lowHistory, new EventLogBuffer(), null, 0, true);
             screen.refresh();
             String detailText = terminalText(detailTerminal);
             assertTrue(detailText.contains("10%"));
+        }
+    }
+
+    @Test
+    void rendersVariantACpuGpuAndRamDetailsOnHomepageAndDrillIns() throws IOException {
+        RCpuSnapshot cpu = new RCpuSnapshot(
+                "Intel(R) Core(TM) i3-9100F CPU @ 3.60GHz", "amd64", 4, 8.0, 26.0,
+                List.of(
+                        new RCpuSnapshot.Core(0, 11.0, 2_400_000_000L, 25.0),
+                        new RCpuSnapshot.Core(1, 8.0, 2_600_000_000L, 26.0),
+                        new RCpuSnapshot.Core(2, 5.0, 2_200_000_000L, 26.0),
+                        new RCpuSnapshot.Core(3, 8.0, 2_500_000_000L, 26.0)),
+                7.13,
+                new RCpuSnapshot.LoadAverage(0.39, 0.63, 0.61));
+        RMemorySnapshot memory = new RMemorySnapshot(
+                16L * 1024 * 1024 * 1024,
+                11L * 1024 * 1024 * 1024,
+                4L * 1024 * 1024 * 1024,
+                512L * 1024 * 1024);
+        RGpuSnapshot gpu = new RGpuSnapshot(
+                "NVIDIA", "GP107 [GeForce GTX 1050]", "0000:01:00.0", 12.0,
+                2L * 1024 * 1024 * 1024, 159L * 1024 * 1024, 24.0, 28.4, 75.0, 139L, 405L,
+                18.0, 14.0, 6.0, 244L * 1024, 585L * 1024);
+        RDashboardSnapshot rich = new RDashboardSnapshot(
+                Instant.now(), cpu, memory, new RGpuReading(List.of(gpu), List.of()),
+                null, List.of(), Map.of());
+        List<TimeSeriesBuffer> coreHistories = List.of(history(11), history(8), history(5), history(8));
+        RGpuSeries gpuSeries = new RGpuSeries(
+                history(12), history(8), history(14), history(6), history(244), history(585));
+
+        TerminalSize size = new TerminalSize(120, 35);
+        DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(terminal)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, rich,
+                    history(8), history(69), history(12), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    gpuSeries, new TimeSeriesBuffer(), new EventLogBuffer(), null, 0, false,
+                    TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, false,
+                    coreHistories, 0, new int[]{-1, -1, -1, -1}, List.of(), false, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+            String text = terminalText(terminal);
+            // CPU Variant A details
+            assertTrue(text.contains("2.6 GHz"), "CPU tile must show highest current frequency");
+            assertTrue(text.contains("7.13W"), "CPU tile must show package power");
+            assertTrue(text.contains("C0") && text.contains("C3"), "CPU tile must show per-core stats");
+            assertTrue(text.contains("Load avg: 0.39 0.63 0.61"), "CPU tile must show load averages");
+            assertFalse(text.contains("Core 0"), "Homepage CPU must use C0.. labels, not Core 0");
+            // RAM bar-free details
+            assertTrue(text.contains("Avail") && text.contains("Swap"),
+                    "RAM tile must show available and swap");
+            // GPU clean name + ENC/DEC bar + VRAM/PCIe details
+            assertTrue(text.contains("GeForce GTX 1050"), "GPU tile must show bracketed marketing name");
+            assertFalse(text.contains("GP107 ["), "GPU tile should strip raw PCI codename prefix");
+            assertTrue(text.contains("139 MHz"), "GPU tile must show core clock");
+            assertTrue(text.contains("405MHz"), "GPU tile must show memory clock");
+            assertTrue(text.contains("ENC") && text.contains("DEC"), "GPU tile must show ENC/DEC");
+            assertTrue(text.contains("TX") && text.contains("RX"), "GPU tile must show PCIe TX/RX");
+        }
+
+        // Rich multi-panel GPU drill-in
+        DefaultVirtualTerminal gpuDetail = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(gpuDetail)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, rich,
+                    history(8), history(69), history(12), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    gpuSeries, new TimeSeriesBuffer(), new EventLogBuffer(), null, 3, true,
+                    TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 0, false, false,
+                    coreHistories, 0, new int[]{-1, -1, -1, -1}, List.of(), false, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+            String text = terminalText(gpuDetail);
+            assertTrue(text.contains("GeForce GTX 1050"));
+            assertTrue(text.contains("Video Engines & Clocks"), "GPU drill-in must show engines/clocks panel");
+            assertTrue(text.contains("VRAM & PCIe"), "GPU drill-in must show VRAM/PCIe panel");
+            assertTrue(text.contains("● gpu") && text.contains("○ vram"), "GPU drill-in must chart both GPU and VRAM");
+            assertTrue(text.contains("139 MHz") && text.contains("405 MHz"));
+            assertTrue(text.contains("PCIe TX") && text.contains("PCIe RX"));
+            assertTrue(text.contains("▸ cursor GPU"), "GPU drill-in must show cursor readout");
+        }
+    }
+
+    @Test
+    void computesEventsRectAndRendersFocusedSidebarAndExpandedEventsOverlay() throws IOException {
+        assertEquals(null, DashboardOverviewRenderer.computeEventsRect(new TerminalSize(80, 24)));
+        TerminalSize wide = new TerminalSize(120, 35);
+        DashboardOverviewRenderer.EventsRect rect = DashboardOverviewRenderer.computeEventsRect(wide);
+        assertTrue(rect != null && rect.width() >= 22 && rect.width() <= 26 && rect.height() >= 10);
+        assertTrue(DashboardOverviewRenderer.hitTestEvents(wide, rect.x() + 1, rect.y() + 1));
+        assertFalse(DashboardOverviewRenderer.hitTestEvents(wide, 1, 3));
+
+        EventLogBuffer events = new EventLogBuffer();
+        events.add(new EventLogBuffer.Event(Instant.parse("2026-01-01T12:00:00Z"),
+                EventLogBuffer.Severity.GOOD, "Service docker.service recovered"));
+        events.add(new EventLogBuffer.Event(Instant.parse("2026-01-01T12:05:00Z"),
+                EventLogBuffer.Severity.CRITICAL,
+                "Service postgresql@16.service failed with a very long diagnostic message that wraps across multiple lines inside the events drill-in overlay"));
+
+        DefaultVirtualTerminal focusedTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(focusedTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
+                    history(42), history(68), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], List.of(), false, false, "", -1,
+                    true, false, 0);
+            screen.refresh();
+            String focusedText = terminalText(focusedTerm);
+            assertTrue(focusedText.contains("▸ Failed events"));
+            assertTrue(focusedText.contains("postgresql@16"), "Slim sidebar must show compact event name");
+            assertFalse(focusedText.contains("12:05:00"), "Slim sidebar should omit timestamp clutter");
+        }
+
+        DefaultVirtualTerminal overlayTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(overlayTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
+                    history(42), history(68), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], List.of(), false, false, "", -1,
+                    true, true, 0);
+            screen.refresh();
+            String text = terminalText(overlayTerm);
+            assertTrue(text.contains("Events  ·  Esc close"));
+            assertTrue(text.contains("1 critical"));
+            assertTrue(text.contains("1 good"));
+            assertTrue(text.contains("› "));
+            assertTrue(text.contains("multiple lines inside the events drill-in overlay"));
         }
     }
 

@@ -42,13 +42,13 @@ public final class Dock {
             String entry = (i + 1) + " " + labels[i];
             int remaining = x + width - col;
             if (selected) {
-                Theme.put(g, col, y, Math.min(entry.length(), remaining), entry, Theme.ACCENT, true);
+                Theme.put(g, col, y, Math.min(entry.length(), remaining), entry, Theme.accent(), true);
             } else {
-                Theme.put(g, col, y, Math.min(entry.length(), remaining), entry, Theme.INK_MUTED);
+                Theme.put(g, col, y, Math.min(entry.length(), remaining), entry, Theme.inkMuted());
             }
             col += entry.length();
             if (i < labels.length - 1 && col < x + width - 2) {
-                Theme.put(g, col, y, 2, "  ", Theme.INK_MUTED);
+                Theme.put(g, col, y, 2, "  ", Theme.inkMuted());
                 col += 2;
             }
         }

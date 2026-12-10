@@ -11,4 +11,9 @@ public record RMemorySnapshot(
         if (swapUsedBytes < 0 || swapUsedBytes > swapTotalBytes)
             throw new IllegalArgumentException("invalid swap values");
     }
+
+    /** Available RAM in bytes ({@code totalBytes - usedBytes}). */
+    public long availableBytes() {
+        return totalBytes - usedBytes;
+    }
 }

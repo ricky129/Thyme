@@ -18,7 +18,7 @@ class TimeSeriesBufferTest {
         assertTrue(Double.isNaN(buffer.samples(TimeSeriesBuffer.Range.ONE_HOUR)[0]));
         assertTrue(Double.isNaN(buffer.average(TimeSeriesBuffer.Range.ONE_HOUR)));
         buffer.append(0.0);
-        assertEquals(0.0, buffer.Tcurrent());
+        assertEquals(0.0, buffer.testCurrent());
     }
 
     @Test
@@ -28,7 +28,7 @@ class TimeSeriesBufferTest {
         assertArrayEquals(new double[]{5.5, 15.5, 25.5, 35.5, 45.5, 55.5},
                 buffer.samples(TimeSeriesBuffer.Range.ONE_HOUR), 0.000001);
         assertArrayEquals(new double[]{10, 20, 30, 40, 50, 60},
-                buffer.Tpeaks(TimeSeriesBuffer.Range.ONE_HOUR), 0.000001);
+                buffer.testPeaks(TimeSeriesBuffer.Range.ONE_HOUR), 0.000001);
         assertEquals(30.5, buffer.average(TimeSeriesBuffer.Range.SIX_HOURS), 0.000001);
         assertEquals(60.0, buffer.peak(TimeSeriesBuffer.Range.SIX_HOURS));
     }

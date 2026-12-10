@@ -61,7 +61,7 @@ class ContainerIconCacheTest {
         RContainerSnapshot web = container("0123456789ab", "web", "nginx:alpine", null);
         RContainerSnapshot odd = container("abcdef012345", "zzzz", "acme/zzz", null);
 
-        ContainerIconCache cache = ContainerIconCache.Tcreate(file, fetcher);
+        ContainerIconCache cache = ContainerIconCache.testCreate(file, fetcher);
         assertSame(ContainerIconCache.PLACEHOLDER, cache.resolve(web));
         assertTrue(cache.needsSync(List.of(web, odd)));
         assertTrue(cache.sync(List.of(web, odd)));
@@ -72,7 +72,7 @@ class ContainerIconCacheTest {
         assertEquals(1, calls.stream().filter("nginx"::equals).count());
 
         // A later run loads the file: no fetches, unknown slugs stay negatively cached.
-        ContainerIconCache reloaded = ContainerIconCache.Tcreate(file, slug -> {
+        ContainerIconCache reloaded = ContainerIconCache.testCreate(file, slug -> {
             throw new AssertionError("must not fetch " + slug);
         });
         assertFalse(reloaded.resolve(web).placeholder());
@@ -81,7 +81,7 @@ class ContainerIconCacheTest {
 
         // A container added later is the only one converted.
         calls.clear();
-        ContainerIconCache growing = ContainerIconCache.Tcreate(file, fetcher);
+        ContainerIconCache growing = ContainerIconCache.testCreate(file, fetcher);
         RContainerSnapshot cache2 = container("112233445566", "cache", "redis:7-alpine", null);
         assertTrue(growing.needsSync(List.of(web, odd, cache2)));
         assertTrue(growing.sync(List.of(web, odd, cache2)));
@@ -94,7 +94,7 @@ class ContainerIconCacheTest {
         Path file = directory.resolve("icons.json");
         Files.writeString(file, "not json");
 
-        ContainerIconCache cache = ContainerIconCache.Tcreate(file, slug -> Optional.empty());
+        ContainerIconCache cache = ContainerIconCache.testCreate(file, slug -> Optional.empty());
 
         assertSame(ContainerIconCache.PLACEHOLDER,
                 cache.resolve(container("0123456789ab", "web", "nginx", null)));

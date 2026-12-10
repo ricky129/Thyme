@@ -20,28 +20,42 @@ public class NvidiaGPUProvider implements IGpuTelemetryBackend {
     private final Path pciDevicesRoot;
     private final Function<String, String> findByBus;
     private final Function<String, String> findByName;
+    private final INvmlExtended extended;
 
     public NvidiaGPUProvider() {
-        this(DEFAULT_PROC_ROOT, DEFAULT_PCI_ROOT, NvmlUtilJNA::findDevice, NvmlUtilJNA::findDeviceByName);
+        this(DEFAULT_PROC_ROOT, DEFAULT_PCI_ROOT, NvmlUtilJNA::findDevice,
+                NvmlUtilJNA::findDeviceByName, NvmlExtended.defaultInstance());
     }
 
     private NvidiaGPUProvider(
             Path nvidiaProcRoot,
             Path pciDevicesRoot,
             Function<String, String> findByBus,
-            Function<String, String> findByName) {
+            Function<String, String> findByName,
+            INvmlExtended extended) {
         this.nvidiaProcRoot = Objects.requireNonNull(nvidiaProcRoot, "nvidiaProcRoot");
         this.pciDevicesRoot = Objects.requireNonNull(pciDevicesRoot, "pciDevicesRoot");
         this.findByBus = Objects.requireNonNull(findByBus, "findByBus");
         this.findByName = Objects.requireNonNull(findByName, "findByName");
+        this.extended = Objects.requireNonNull(extended, "extended");
     }
 
-    static NvidiaGPUProvider Tcreate(
+    static NvidiaGPUProvider testCreate(
             Path nvidiaProcRoot,
             Path pciDevicesRoot,
             Function<String, String> findByBus,
             Function<String, String> findByName) {
-        return new NvidiaGPUProvider(nvidiaProcRoot, pciDevicesRoot, findByBus, findByName);
+        return new NvidiaGPUProvider(nvidiaProcRoot, pciDevicesRoot, findByBus, findByName,
+                INvmlExtended.UNSUPPORTED);
+    }
+
+    static NvidiaGPUProvider testCreate(
+            Path nvidiaProcRoot,
+            Path pciDevicesRoot,
+            Function<String, String> findByBus,
+            Function<String, String> findByName,
+            INvmlExtended extended) {
+        return new NvidiaGPUProvider(nvidiaProcRoot, pciDevicesRoot, findByBus, findByName, extended);
     }
 
     @Override
@@ -119,6 +133,36 @@ public class NvidiaGPUProvider implements IGpuTelemetryBackend {
     @Override
     public long getMemoryClockMhz(String deviceId) {
         return NvmlUtilJNA.getMemoryClockMhz(deviceId);
+    }
+
+    @Override
+    public double getPowerLimit(String deviceId) {
+        return extended.getPowerLimit(deviceId);
+    }
+
+    @Override
+    public double getMemoryUtilization(String deviceId) {
+        return extended.getMemoryUtilization(deviceId);
+    }
+
+    @Override
+    public double getEncoderUtilization(String deviceId) {
+        return extended.getEncoderUtilization(deviceId);
+    }
+
+    @Override
+    public double getDecoderUtilization(String deviceId) {
+        return extended.getDecoderUtilization(deviceId);
+    }
+
+    @Override
+    public long getPcieTxBytesPerSecond(String deviceId) {
+        return extended.getPcieTxBytesPerSecond(deviceId);
+    }
+
+    @Override
+    public long getPcieRxBytesPerSecond(String deviceId) {
+        return extended.getPcieRxBytesPerSecond(deviceId);
     }
 
     private String findByBusWithFallback(String busId) {

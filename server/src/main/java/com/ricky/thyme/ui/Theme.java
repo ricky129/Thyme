@@ -1,47 +1,23 @@
 package com.ricky.thyme.ui;
 
+import com.googlecode.lanterna.SGR;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
-import com.googlecode.lanterna.SGR;
+import java.util.EnumMap;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Central palette, thresholds, border characters and colour-capability
- * detection for the Thyme TUI.
+ * Central multi-palette theme, 3-stop RGB gradients, thresholds, border
+ * characters and colour-capability detection for the Thyme TUI.
  *
  * <p>All colour constants are defined here once; no other class should
- * instantiate {@link TextColor.RGB} directly.  When {@code NO_COLOR} is set
- * or the terminal does not advertise truecolor the class falls back to 256-
- * colour ANSI approximations, then to 16-colour ANSI.</p>
- *
- * <h2>Colour roles</h2>
- * <pre>
- *   page        – terminal background (black)
- *   surface     – card / panel background
- *   raised      – hover / selection background
- *   hairline    – borders
- *   baseline    – axes, empty bar tracks
- *   ink         – primary text
- *   inkSecondary – secondary / label text
- *   inkMuted    – de-emphasised / caption text
- *   primary     – primary series / download sparkline
- *   secondary   – secondary series / upload sparkline
- *   warm        – warning state
- *   accent      – focused / selected element
- *   good        – healthy status
- *   critical    – critical / error status
- * </pre>
- *
- * <h2>Thresholds</h2>
- * <pre>
- *   CPU / RAM / GPU  : warning ≥ 80 %, critical ≥ 95 %
- *   Filesystem       : warning ≥ 85 %, critical ≥ 95 %
- *   Temperature      : warning ≥ 80 °C, critical ≥ 90 °C
- *   Service failed   : always critical
- * </pre>
- *
- * <h2>Border characters</h2>
- * Rounded box-drawing set: {@code ╭ ╮ ╰ ╯ ─ │}.
+ * instantiate {@link TextColor.RGB} directly.  {@link #page()} and
+ * {@link #surface()} default to {@link TextColor.ANSI#DEFAULT} so the
+ * terminal's own background and transparency shine through cleanly.
+ * When {@code NO_COLOR} is set or the terminal does not advertise truecolor,
+ * colours fall back to 256-colour ANSI approximations, then to 16-colour ANSI.</p>
  */
 public final class Theme {
 
@@ -76,30 +52,273 @@ public final class Theme {
     }
 
     // -------------------------------------------------------------------------
-    // Palette – truecolor values (Dishylink-derived)
+    // Presets & Gradients
     // -------------------------------------------------------------------------
 
-    public static final TextColor PAGE        = color(0x00, 0x00, 0x00, TextColor.ANSI.BLACK);
-    public static final TextColor SURFACE     = color(0x0c, 0x0c, 0x0c, TextColor.ANSI.BLACK);
-    public static final TextColor RAISED      = color(0x1e, 0x1e, 0x1e, TextColor.ANSI.BLACK_BRIGHT);
-    public static final TextColor HAIRLINE    = color(0x23, 0x23, 0x23, TextColor.ANSI.BLACK_BRIGHT);
-    public static final TextColor BASELINE    = color(0x3a, 0x3a, 0x3a, TextColor.ANSI.BLACK_BRIGHT);
-    public static final TextColor INK         = color(0xff, 0xff, 0xff, TextColor.ANSI.WHITE_BRIGHT);
-    public static final TextColor INK_SECONDARY = color(0xb9, 0xb9, 0xb9, TextColor.ANSI.WHITE);
-    public static final TextColor INK_MUTED   = color(0x7c, 0x7c, 0x7c, TextColor.ANSI.BLACK_BRIGHT);
-    public static final TextColor PRIMARY     = color(0x5b, 0x9b, 0xff, TextColor.ANSI.BLUE_BRIGHT);
-    public static final TextColor SECONDARY   = color(0x4a, 0xde, 0x80, TextColor.ANSI.GREEN_BRIGHT);
-    public static final TextColor CPU_SERIES  = color(0x7d, 0xd3, 0xfc, TextColor.ANSI.CYAN_BRIGHT);
-    public static final TextColor MEMORY_SERIES = PRIMARY;
-    public static final TextColor GPU_SERIES  = color(0xc0, 0x84, 0xfc, TextColor.ANSI.MAGENTA_BRIGHT);
-    public static final TextColor IO_SERIES   = SECONDARY;
-    public static final TextColor SWAP_SERIES = color(0x93, 0xc5, 0xfd, TextColor.ANSI.BLUE);
-    public static final TextColor WARM        = color(0xf0, 0x90, 0x48, TextColor.ANSI.YELLOW);
-    public static final TextColor NET_RX_SERIES = color(0x2d, 0xd4, 0xbf, TextColor.ANSI.CYAN);
-    public static final TextColor NET_TX_SERIES = WARM;
-    public static final TextColor ACCENT      = color(0xe0, 0xa4, 0x22, TextColor.ANSI.YELLOW_BRIGHT);
-    public static final TextColor GOOD        = color(0x4d, 0xb4, 0x50, TextColor.ANSI.GREEN);
-    public static final TextColor CRITICAL    = color(0xf4, 0x3f, 0x5e, TextColor.ANSI.RED_BRIGHT);
+    /** Curated low-glare colour presets selectable via {@code THYME_THEME} or {@code t}. */
+    public enum Preset {
+        WARM_EARTH("Warm Earth", "warm"),
+        BOTANICAL_THYME("Botanical", "thyme"),
+        QUIET_INSTRUMENT("Quiet", "quiet");
+
+        private final String label;
+        private final String key;
+
+        Preset(String label, String key) {
+            this.label = label;
+            this.key = key;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public String key() {
+            return key;
+        }
+
+        public Preset next() {
+            Preset[] values = values();
+            return values[(ordinal() + 1) % values.length];
+        }
+
+        /**
+         * Parses a preset name from {@code THYME_THEME} or user input,
+         * defaulting to {@link #WARM_EARTH}.
+         */
+        public static Preset parse(String raw) {
+            if (raw == null || raw.isBlank()) {
+                return WARM_EARTH;
+            }
+            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "thyme", "botanical", "botanical-thyme" -> BOTANICAL_THYME;
+                case "quiet", "mono", "monochrome", "quiet-instrument" -> QUIET_INSTRUMENT;
+                default -> WARM_EARTH;
+            };
+        }
+    }
+
+    /** RGB colour triplet for gradient stops. */
+    public record Rgb(int r, int g, int b) { }
+
+    /** Three-stop colour gradient ({@code low → mid → high}) with 16-colour fallbacks. */
+    public record Gradient(
+            Rgb low,
+            Rgb mid,
+            Rgb high,
+            TextColor lowFallback,
+            TextColor midFallback,
+            TextColor highFallback) {
+
+        /** Evaluates the gradient at {@code ratio} in {@code [0.0, 1.0]}. */
+        public TextColor at(double ratio) {
+            return testGradientColor(this, ratio, TRUECOLOR, INDEXED_256, NO_COLOR);
+        }
+    }
+
+    private record Palette(
+            TextColor page,
+            TextColor surface,
+            TextColor raised,
+            TextColor hairline,
+            TextColor baseline,
+            TextColor overlayBorder,
+            TextColor ink,
+            TextColor inkSecondary,
+            TextColor inkMuted,
+            TextColor primary,
+            TextColor secondary,
+            TextColor cpuSeries,
+            TextColor memorySeries,
+            TextColor gpuSeries,
+            TextColor ioSeries,
+            TextColor swapSeries,
+            TextColor warm,
+            TextColor netRxSeries,
+            TextColor netTxSeries,
+            TextColor accent,
+            TextColor good,
+            TextColor critical,
+            Gradient cpuGradient,
+            Gradient memoryGradient,
+            Gradient gpuGradient,
+            Gradient ioGradient,
+            Gradient netRxGradient) { }
+
+    private static final Map<Preset, Palette> PALETTES = buildPalettes();
+    private static final AtomicReference<Preset> ACTIVE =
+            new AtomicReference<>(Preset.parse(System.getenv("THYME_THEME")));
+
+    private static Map<Preset, Palette> buildPalettes() {
+        Map<Preset, Palette> map = new EnumMap<>(Preset.class);
+        map.put(Preset.WARM_EARTH, buildWarmEarth());
+        map.put(Preset.BOTANICAL_THYME, buildBotanicalThyme());
+        map.put(Preset.QUIET_INSTRUMENT, buildQuietInstrument());
+        return Map.copyOf(map);
+    }
+
+    private static Palette buildWarmEarth() {
+        TextColor memory = color(0x8c, 0xb8, 0xd4, TextColor.ANSI.BLUE);
+        TextColor io = color(0x8f, 0xc7, 0x83, TextColor.ANSI.GREEN);
+        return new Palette(
+                TextColor.ANSI.DEFAULT,
+                TextColor.ANSI.DEFAULT,
+                color(0x2b, 0x29, 0x26, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x8c, 0x83, 0x72, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x9a, 0x91, 0x81, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x96, 0x8d, 0x7d, TextColor.ANSI.WHITE),
+                color(0xef, 0xe7, 0xd5, TextColor.ANSI.WHITE_BRIGHT),
+                color(0xc4, 0xbb, 0xa9, TextColor.ANSI.WHITE),
+                color(0xa3, 0x9a, 0x8c, TextColor.ANSI.BLACK_BRIGHT),
+                memory,
+                io,
+                color(0x93, 0xc4, 0x8b, TextColor.ANSI.GREEN),
+                memory,
+                color(0xb9, 0x9a, 0xd0, TextColor.ANSI.CYAN),
+                io,
+                color(0xb8, 0xad, 0x98, TextColor.ANSI.WHITE),
+                color(0xe8, 0xa0, 0x5f, TextColor.ANSI.YELLOW),
+                color(0x6f, 0xc4, 0xb8, TextColor.ANSI.CYAN),
+                color(0xe0, 0xa4, 0x70, TextColor.ANSI.YELLOW),
+                color(0xe0, 0xc0, 0x70, TextColor.ANSI.YELLOW),
+                io,
+                color(0xe8, 0x74, 0x74, TextColor.ANSI.RED),
+                new Gradient(new Rgb(0x8f, 0xcf, 0x8f), new Rgb(0xdc, 0xc0, 0x70), new Rgb(0xe8, 0x80, 0x5f),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED),
+                new Gradient(new Rgb(0x7f, 0xb4, 0xd6), new Rgb(0xb4, 0xc8, 0x8f), new Rgb(0xe8, 0x98, 0x5f),
+                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW),
+                new Gradient(new Rgb(0xb4, 0x9a, 0xd8), new Rgb(0xe0, 0xb0, 0x70), new Rgb(0xe8, 0x70, 0x5f),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED),
+                new Gradient(new Rgb(0x8f, 0xc7, 0x83), new Rgb(0xd8, 0xc0, 0x70), new Rgb(0xe8, 0x8a, 0x60),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED),
+                new Gradient(new Rgb(0x6f, 0xc4, 0xb8), new Rgb(0xa8, 0xd0, 0x90), new Rgb(0xe0, 0xc0, 0x70),
+                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW));
+    }
+
+    private static Palette buildBotanicalThyme() {
+        TextColor memory = color(0x6a, 0x9f, 0xe0, TextColor.ANSI.BLUE);
+        TextColor io = color(0x7f, 0xcf, 0x98, TextColor.ANSI.GREEN);
+        return new Palette(
+                TextColor.ANSI.DEFAULT,
+                TextColor.ANSI.DEFAULT,
+                color(0x23, 0x2a, 0x2e, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x7f, 0x95, 0xa3, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x8f, 0xa3, 0xb0, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x8c, 0x9a, 0xa6, TextColor.ANSI.WHITE),
+                color(0xea, 0xef, 0xf3, TextColor.ANSI.WHITE_BRIGHT),
+                color(0xb8, 0xc2, 0xcc, TextColor.ANSI.WHITE),
+                color(0x92, 0xa0, 0xab, TextColor.ANSI.BLACK_BRIGHT),
+                memory,
+                io,
+                color(0x6f, 0xcf, 0x9f, TextColor.ANSI.GREEN),
+                memory,
+                color(0x5f, 0xc4, 0xcc, TextColor.ANSI.CYAN),
+                io,
+                color(0x9a, 0xae, 0xcc, TextColor.ANSI.BLUE),
+                color(0xf0, 0xb0, 0x70, TextColor.ANSI.YELLOW),
+                color(0x5f, 0xcf, 0xc6, TextColor.ANSI.CYAN),
+                color(0xf0, 0xb0, 0x80, TextColor.ANSI.YELLOW),
+                color(0xa6, 0xe0, 0xb8, TextColor.ANSI.GREEN),
+                color(0x7f, 0xd4, 0x98, TextColor.ANSI.GREEN),
+                color(0xf0, 0x84, 0x94, TextColor.ANSI.RED),
+                new Gradient(new Rgb(0x6f, 0xcf, 0x9f), new Rgb(0xa6, 0xdc, 0xb4), new Rgb(0xf0, 0xb0, 0x70),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.CYAN, TextColor.ANSI.YELLOW),
+                new Gradient(new Rgb(0x6a, 0x9f, 0xe0), new Rgb(0x9c, 0xc4, 0xf0), new Rgb(0xf0, 0xa0, 0x80),
+                        TextColor.ANSI.BLUE, TextColor.ANSI.CYAN, TextColor.ANSI.YELLOW),
+                new Gradient(new Rgb(0x5f, 0xc4, 0xcc), new Rgb(0x9c, 0xc0, 0xd8), new Rgb(0xf0, 0x8a, 0x7a),
+                        TextColor.ANSI.CYAN, TextColor.ANSI.WHITE, TextColor.ANSI.RED),
+                new Gradient(new Rgb(0x7f, 0xcf, 0x98), new Rgb(0xb0, 0xdc, 0x94), new Rgb(0xf0, 0xc8, 0x70),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW),
+                new Gradient(new Rgb(0x5f, 0xcf, 0xc6), new Rgb(0x90, 0xe0, 0xc0), new Rgb(0xf0, 0xc8, 0x78),
+                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW));
+    }
+
+    private static Palette buildQuietInstrument() {
+        TextColor neutralSeries = color(0xab, 0xb5, 0xae, TextColor.ANSI.WHITE);
+        TextColor good = color(0x86, 0xa6, 0x86, TextColor.ANSI.GREEN);
+        Gradient thermal = new Gradient(
+                new Rgb(0x9c, 0xb0, 0xa6), new Rgb(0xd0, 0xc4, 0x88), new Rgb(0xf0, 0x8a, 0x68),
+                TextColor.ANSI.WHITE, TextColor.ANSI.YELLOW, TextColor.ANSI.RED);
+        return new Palette(
+                TextColor.ANSI.DEFAULT,
+                TextColor.ANSI.DEFAULT,
+                color(0x29, 0x29, 0x27, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x8f, 0x8d, 0x86, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x9d, 0x9b, 0x94, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x8f, 0x8d, 0x86, TextColor.ANSI.WHITE),
+                color(0xe8, 0xe6, 0xe0, TextColor.ANSI.WHITE_BRIGHT),
+                color(0xbc, 0xba, 0xb3, TextColor.ANSI.WHITE),
+                color(0x98, 0x96, 0x8f, TextColor.ANSI.BLACK_BRIGHT),
+                neutralSeries,
+                good,
+                neutralSeries,
+                neutralSeries,
+                neutralSeries,
+                neutralSeries,
+                color(0x7d, 0x7b, 0x76, TextColor.ANSI.BLACK_BRIGHT),
+                color(0xcf, 0xa0, 0x65, TextColor.ANSI.YELLOW),
+                neutralSeries,
+                color(0xb5, 0x9a, 0x78, TextColor.ANSI.YELLOW),
+                color(0xe8, 0xe6, 0xe0, TextColor.ANSI.WHITE),
+                good,
+                color(0xcc, 0x6b, 0x6b, TextColor.ANSI.RED),
+                thermal,
+                thermal,
+                thermal,
+                thermal,
+                thermal);
+    }
+
+    // -------------------------------------------------------------------------
+    // Active preset & role accessors
+    // -------------------------------------------------------------------------
+
+    public static Preset preset() {
+        return ACTIVE.get();
+    }
+
+    public static void setPreset(Preset preset) {
+        if (preset != null) {
+            ACTIVE.set(preset);
+        }
+    }
+
+    public static Preset nextPreset() {
+        return ACTIVE.updateAndGet(Preset::next);
+    }
+
+    private static Palette current() {
+        return PALETTES.get(ACTIVE.get());
+    }
+
+    public static TextColor page()          { return current().page(); }
+    public static TextColor surface()       { return current().surface(); }
+    public static TextColor raised()        { return current().raised(); }
+    public static TextColor hairline()      { return current().hairline(); }
+    public static TextColor baseline()      { return current().baseline(); }
+    public static TextColor overlayBorder() { return current().overlayBorder(); }
+    public static TextColor ink()           { return current().ink(); }
+    public static TextColor inkSecondary()  { return current().inkSecondary(); }
+    public static TextColor inkMuted()      { return current().inkMuted(); }
+    public static TextColor primary()       { return current().primary(); }
+    public static TextColor secondary()     { return current().secondary(); }
+    public static TextColor cpuSeries()     { return current().cpuSeries(); }
+    public static TextColor memorySeries()  { return current().memorySeries(); }
+    public static TextColor gpuSeries()     { return current().gpuSeries(); }
+    public static TextColor ioSeries()      { return current().ioSeries(); }
+    public static TextColor swapSeries()    { return current().swapSeries(); }
+    public static TextColor warm()          { return current().warm(); }
+    public static TextColor netRxSeries()   { return current().netRxSeries(); }
+    public static TextColor netTxSeries()   { return current().netTxSeries(); }
+    public static TextColor accent()        { return current().accent(); }
+    public static TextColor good()          { return current().good(); }
+    public static TextColor critical()      { return current().critical(); }
+
+    public static Gradient cpuGradient()    { return current().cpuGradient(); }
+    public static Gradient memoryGradient() { return current().memoryGradient(); }
+    public static Gradient gpuGradient()    { return current().gpuGradient(); }
+    public static Gradient ioGradient()     { return current().ioGradient(); }
+    public static Gradient netRxGradient()  { return current().netRxGradient(); }
 
     // -------------------------------------------------------------------------
     // Thresholds
@@ -139,39 +358,39 @@ public final class Theme {
      * Returns the colour for a CPU / RAM / GPU utilisation value.
      *
      * @param percent utilisation in [0, 100], or {@code null} if unavailable
-     * @return {@link #CRITICAL}, {@link #WARM} or {@link #INK}
+     * @return {@link #critical()}, {@link #warm()} or {@link #ink()}
      */
     public static TextColor utilizationColor(Double percent) {
-        if (percent == null)   return INK_MUTED;
-        if (percent >= CPU_RAM_GPU_CRIT) return CRITICAL;
-        if (percent >= CPU_RAM_GPU_WARN) return WARM;
-        return INK;
+        if (percent == null) return inkMuted();
+        if (percent >= CPU_RAM_GPU_CRIT) return critical();
+        if (percent >= CPU_RAM_GPU_WARN) return warm();
+        return good();
     }
 
     /**
      * Returns the colour for a filesystem utilisation value.
      *
      * @param percent utilisation in [0, 100], or {@code null} if unavailable
-     * @return {@link #CRITICAL}, {@link #WARM} or {@link #INK}
+     * @return {@link #critical()}, {@link #warm()} or {@link #ink()}
      */
-    public static TextColor TfilesystemColor(Double percent) {
-        if (percent == null)   return INK_MUTED;
-        if (percent >= FS_CRIT)  return CRITICAL;
-        if (percent >= FS_WARN)  return WARM;
-        return INK;
+    public static TextColor testFilesystemColor(Double percent) {
+        if (percent == null) return inkMuted();
+        if (percent >= FS_CRIT) return critical();
+        if (percent >= FS_WARN) return warm();
+        return good();
     }
 
     /**
      * Returns the colour for a temperature value.
      *
      * @param celsius temperature in °C, or {@code null} if unavailable
-     * @return {@link #CRITICAL}, {@link #WARM} or {@link #INK}
+     * @return {@link #critical()}, {@link #warm()} or {@link #ink()}
      */
     public static TextColor temperatureColor(Double celsius) {
-        if (celsius == null)   return INK_MUTED;
-        if (celsius >= TEMP_CRIT) return CRITICAL;
-        if (celsius >= TEMP_WARN) return WARM;
-        return INK;
+        if (celsius == null) return inkMuted();
+        if (celsius >= TEMP_CRIT) return critical();
+        if (celsius >= TEMP_WARN) return warm();
+        return good();
     }
 
     // -------------------------------------------------------------------------
@@ -180,17 +399,7 @@ public final class Theme {
 
     /**
      * Writes {@code text} at {@code (x, y)}, clipping to {@code maxWidth}
-     * columns.  Uses code-point length rather than char-count so that
-     * single-width Unicode characters are handled correctly.  Multi-width
-     * (CJK, emoji) characters are not truncated mid-glyph: truncation stops
-     * at the last code point that fits.
-     *
-     * @param g        graphics context
-     * @param x        column (0-based)
-     * @param y        row (0-based)
-     * @param maxWidth maximum number of terminal columns to occupy
-     * @param text     text to draw (may be {@code null} — treated as empty)
-     * @param color    foreground colour
+     * columns.
      */
     public static void put(TextGraphics g, int x, int y, int maxWidth, String text, TextColor color) {
         put(g, x, y, maxWidth, text, color, false);
@@ -206,10 +415,11 @@ public final class Theme {
         String sanitized = sanitize(text);
         String clipped = clipToWidth(sanitized, maxWidth);
         g.setForegroundColor(color);
-        if (bold)
+        if (bold) {
             g.putString(x, y, clipped, SGR.BOLD);
-        else
+        } else {
             g.putString(x, y, clipped);
+        }
     }
 
     private static final java.util.regex.Pattern ANSI_ESCAPE =
@@ -238,8 +448,7 @@ public final class Theme {
 
     /**
      * Clips {@code text} to at most {@code maxWidth} terminal columns,
-     * appending {@code …} if truncation occurred.  Counts code points
-     * (not chars) so basic BMP characters work correctly.
+     * appending {@code …} if truncation occurred.
      */
     public static String clipToWidth(String text, int maxWidth) {
         if (text == null) return "";
@@ -247,7 +456,6 @@ public final class Theme {
         int[] codePoints = text.codePoints().toArray();
         if (codePoints.length <= maxWidth) return text;
         if (maxWidth == 1) return new String(codePoints, 0, 1);
-        // Reserve one column for the ellipsis
         int take = maxWidth - 1;
         return new String(codePoints, 0, take) + "…";
     }
@@ -255,37 +463,62 @@ public final class Theme {
     /**
      * Draws a rounded panel border at the given position and size.
      * The interior is not cleared.
-     *
-     * @param g      graphics context
-     * @param x      left column of the panel
-     * @param y      top row of the panel
-     * @param w      width in columns (must be ≥ 2)
-     * @param h      height in rows (must be ≥ 2)
-     * @param color  border colour (typically {@link #HAIRLINE})
      */
     public static void drawPanel(TextGraphics g, int x, int y, int w, int h, TextColor color) {
         if (w < 2 || h < 2) return;
         g.setForegroundColor(color);
-        // Top row
         g.putString(x, y, String.valueOf(TL));
-        if (w > 2)
+        if (w > 2) {
             g.putString(x + 1, y, String.valueOf(H).repeat(w - 2));
+        }
         g.putString(x + w - 1, y, String.valueOf(TR));
-        // Side columns
         for (int row = y + 1; row < y + h - 1; row++) {
             g.putString(x, row, String.valueOf(V));
             g.putString(x + w - 1, row, String.valueOf(V));
         }
-        // Bottom row
         g.putString(x, y + h - 1, String.valueOf(BL));
-        if (w > 2)
+        if (w > 2) {
             g.putString(x + 1, y + h - 1, String.valueOf(H).repeat(w - 2));
+        }
         g.putString(x + w - 1, y + h - 1, String.valueOf(BR));
     }
 
     // -------------------------------------------------------------------------
     // Internal helpers
     // -------------------------------------------------------------------------
+
+    static TextColor testGradientColor(
+            Gradient gradient, double ratio, boolean truecolor, boolean indexed256, boolean noColor) {
+        if (noColor) {
+            return TextColor.ANSI.DEFAULT;
+        }
+        double clamped = Double.isFinite(ratio) ? Math.max(0.0, Math.min(1.0, ratio)) : 0.0;
+        if (truecolor || indexed256) {
+            Rgb a;
+            Rgb b;
+            double t;
+            if (clamped <= 0.5) {
+                a = gradient.low();
+                b = gradient.mid();
+                t = clamped * 2.0;
+            } else {
+                a = gradient.mid();
+                b = gradient.high();
+                t = (clamped - 0.5) * 2.0;
+            }
+            int r = (int) Math.round(a.r() + (b.r() - a.r()) * t);
+            int g = (int) Math.round(a.g() + (b.g() - a.g()) * t);
+            int bl = (int) Math.round(a.b() + (b.b() - a.b()) * t);
+            return truecolor ? new TextColor.RGB(r, g, bl) : new TextColor.Indexed(nearest256(r, g, bl));
+        }
+        if (clamped < 0.35) {
+            return gradient.lowFallback();
+        }
+        if (clamped < 0.75) {
+            return gradient.midFallback();
+        }
+        return gradient.highFallback();
+    }
 
     private static TextColor color(int r, int g, int b, TextColor fallback) {
         if (NO_COLOR) return TextColor.ANSI.DEFAULT;

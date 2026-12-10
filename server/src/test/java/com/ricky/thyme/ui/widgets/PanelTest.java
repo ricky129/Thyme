@@ -69,10 +69,10 @@ class PanelTest {
         var term = terminal(20, 4);
         try (var screen = new TerminalScreen(term)) {
             screen.startScreen();
-            Panel.draw(screen.newTextGraphics(), 0, 0, 20, 4, "CPU", Theme.ACCENT);
+            Panel.draw(screen.newTextGraphics(), 0, 0, 20, 4, "CPU", Theme.accent());
             screen.refresh();
-            assertEquals(Theme.ACCENT, term.getCharacter(0, 0).getForegroundColor());
-            assertEquals(Theme.ACCENT, term.getCharacter(3, 0).getForegroundColor());
+            assertEquals(Theme.accent(), term.getCharacter(0, 0).getForegroundColor());
+            assertEquals(Theme.accent(), term.getCharacter(3, 0).getForegroundColor());
         }
     }
 }

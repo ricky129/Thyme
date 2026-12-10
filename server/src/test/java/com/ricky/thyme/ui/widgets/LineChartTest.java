@@ -22,8 +22,8 @@ class LineChartTest {
     void braillePlotDrawsADotMatrixInsteadOfSolidBlocks() throws Exception {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
-            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
-                    ramp(40), 100, Theme.CPU_SERIES, -1, null, true);
+            LineChart.testDraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+                    ramp(40), 100, Theme.cpuSeries(), -1, null, true);
             screen.refresh();
 
             int braille = 0;
@@ -41,11 +41,31 @@ class LineChartTest {
     }
 
     @Test
+    void gradientBraillePlotStillDrawsDots() throws Exception {
+        var terminal = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 12, terminal)) {
+            LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+                    ramp(40), 100, Theme.cpuSeries(), Theme.cpuGradient(), -1, null, null, true);
+            screen.refresh();
+            int braille = 0;
+            for (int row = CHART_Y; row < CHART_Y + CHART_H; row++) {
+                for (int col = CHART_X; col < CHART_X + CHART_W; col++) {
+                    char c = terminal[0].getCharacter(col, row).getCharacter();
+                    if (c >= 0x2800 && c <= 0x28FF) {
+                        braille++;
+                    }
+                }
+            }
+            assertTrue(braille > 0);
+        }
+    }
+
+    @Test
     void blockFallbackStillDrawsSolidColumns() throws Exception {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
-            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
-                    ramp(40), 100, Theme.CPU_SERIES, -1, null, false);
+            LineChart.testDraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+                    ramp(40), 100, Theme.cpuSeries(), -1, null, false);
             screen.refresh();
 
             boolean block = false;
@@ -63,8 +83,8 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             double[] zeros = new double[40];
-            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
-                    zeros, 100, Theme.CPU_SERIES, -1, null, true);
+            LineChart.testDraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+                    zeros, 100, Theme.cpuSeries(), -1, null, true);
             screen.refresh();
 
             int bottomRow = CHART_Y + CHART_H - 1;
@@ -82,8 +102,8 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             double[] samples = ramp(10);
-            LineChart.Tdraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
-                    samples, 100, Theme.CPU_SERIES, samples.length - 1, null, true);
+            LineChart.testDraw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+                    samples, 100, Theme.cpuSeries(), samples.length - 1, null, true);
             screen.refresh();
 
             assertEquals('●',
@@ -98,7 +118,7 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
-                    ramp(40), 100, Theme.CPU_SERIES, -1, null,
+                    ramp(40), 100, Theme.cpuSeries(), -1, null,
                     new String[]{"-15m", "-10m", "-5m", "now"}, true);
             screen.refresh();
 
@@ -117,9 +137,9 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 12, terminal)) {
             double[] samples = ramp(20);
-            LineChart.TdrawMulti(screen.newTextGraphics(), 0, 0, 40, 12, "RAM", "%",
-                    List.of(new LineChart.Series("used", samples, Theme.MEMORY_SERIES, false),
-                            new LineChart.Series("swap", samples, Theme.SWAP_SERIES, true)),
+            LineChart.testDrawMulti(screen.newTextGraphics(), 0, 0, 40, 12, "RAM", "%",
+                    List.of(new LineChart.Series("used", samples, Theme.memorySeries(), false),
+                            new LineChart.Series("swap", samples, Theme.swapSeries(), true)),
                     100, -1, null, true);
             screen.refresh();
 
@@ -138,7 +158,7 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 10, terminal)) {
             LineChart.drawCompact(screen.newTextGraphics(), 0, 0, 38, 8, "%",
-                    ramp(40), 100, Theme.CPU_SERIES,
+                    ramp(40), 100, Theme.cpuSeries(),
                     new String[]{"-15m", "-10m", "-5m", "now"}, true);
             screen.refresh();
             StringBuilder row7 = new StringBuilder();
@@ -152,7 +172,7 @@ class LineChartTest {
         var miniTerminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen miniScreen = screen(21, 2, miniTerminal)) {
             LineChart.drawCompact(miniScreen.newTextGraphics(), 0, 0, 21, 2, "%",
-                    ramp(20), 100, Theme.CPU_SERIES, null, true);
+                    ramp(20), 100, Theme.cpuSeries(), null, true);
             miniScreen.refresh();
             int braille = 0;
             for (int row = 0; row < 2; row++) {
@@ -173,8 +193,8 @@ class LineChartTest {
         var terminal = new DefaultVirtualTerminal[1];
         try (TerminalScreen screen = screen(40, 10, terminal)) {
             LineChart.drawCompactMulti(screen.newTextGraphics(), 0, 0, 38, 8, "M/s",
-                    List.of(new LineChart.Series("rx", ramp(40), Theme.NET_RX_SERIES, false),
-                            new LineChart.Series("tx", ramp(40), Theme.NET_TX_SERIES, true)),
+                    List.of(new LineChart.Series("rx", ramp(40), Theme.netRxSeries(), false),
+                            new LineChart.Series("tx", ramp(40), Theme.netTxSeries(), true)),
                     100, new String[]{"-15m", "now"}, true);
             screen.refresh();
             StringBuilder row7 = new StringBuilder();
@@ -188,7 +208,7 @@ class LineChartTest {
         var mini = new DefaultVirtualTerminal[1];
         try (TerminalScreen miniScreen = screen(21, 2, mini)) {
             LineChart.drawCompactMulti(miniScreen.newTextGraphics(), 0, 0, 21, 2, "M/s",
-                    List.of(new LineChart.Series("rx", ramp(20), Theme.NET_RX_SERIES, false)),
+                    List.of(new LineChart.Series("rx", ramp(20), Theme.netRxSeries(), false)),
                     100, null, true);
             miniScreen.refresh();
             int braille = 0;

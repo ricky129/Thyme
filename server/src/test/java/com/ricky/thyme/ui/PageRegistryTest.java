@@ -18,11 +18,11 @@ class PageRegistryTest {
         PageRegistry registry = registry(3);
 
         assertTrue(registry.handleNavigation(new KeyStroke('3', false, false)));
-        assertEquals(2, registry.TactiveIndex());
+        assertEquals(2, registry.testActiveIndex());
         assertTrue(registry.handleNavigation(new KeyStroke(KeyType.Tab)));
-        assertEquals(0, registry.TactiveIndex());
+        assertEquals(0, registry.testActiveIndex());
         assertTrue(registry.handleNavigation(new KeyStroke(KeyType.ReverseTab)));
-        assertEquals(2, registry.TactiveIndex());
+        assertEquals(2, registry.testActiveIndex());
     }
 
     @Test
@@ -30,11 +30,11 @@ class PageRegistryTest {
         PageRegistry registry = registry(3);
 
         assertFalse(registry.handleNavigation(new KeyStroke('l', false, false)));
-        assertEquals(0, registry.TactiveIndex());
+        assertEquals(0, registry.testActiveIndex());
         assertFalse(registry.handleNavigation(new KeyStroke(KeyType.ArrowLeft)));
-        assertEquals(0, registry.TactiveIndex());
+        assertEquals(0, registry.testActiveIndex());
         assertFalse(registry.handleNavigation(new KeyStroke('h', false, false)));
-        assertEquals(0, registry.TactiveIndex());
+        assertEquals(0, registry.testActiveIndex());
     }
 
     @Test
@@ -51,7 +51,7 @@ class PageRegistryTest {
                 new PageRegistry.Entry("two", second)));
         registry.handleNavigation(new KeyStroke('2', false, false));
         assertTrue(registry.returnToRoot());
-        assertEquals(0, registry.TactiveIndex());
+        assertEquals(0, registry.testActiveIndex());
         assertFalse(registry.returnToRoot());
     }
 

@@ -99,7 +99,7 @@ class ContainerPageTest {
         );
 
         IContainerProvider dummyProvider = StubProvider.noop();
-        ContainerPage page = ContainerPage.Tcreate(dummyProvider);
+        ContainerPage page = ContainerPage.testCreate(dummyProvider);
         injectContainers(page, sampleList);
 
         for (TerminalSize size : SIZES) {
@@ -137,7 +137,7 @@ class ContainerPageTest {
         IContainerProvider dummyProvider = new StubProvider(List::of, id -> mockLogs, (action, id) -> {
             // no-op
         });
-        ContainerPage page = ContainerPage.Tcreate(dummyProvider);
+        ContainerPage page = ContainerPage.testCreate(dummyProvider);
         page.onShow(Runnable::run);
         injectContainers(page, sampleList);
 
@@ -203,7 +203,7 @@ class ContainerPageTest {
         List<List<String>> executed = new ArrayList<>();
         IContainerProvider provider = new StubProvider(List::of, id -> "",
                 (action, id) -> executed.add(List.of(action, id)));
-        ContainerPage page = ContainerPage.Tcreate(provider);
+        ContainerPage page = ContainerPage.testCreate(provider);
         page.onShow(Runnable::run);
         injectContainers(page, sampleList);
 
@@ -237,7 +237,7 @@ class ContainerPageTest {
         );
 
         IContainerProvider dummyProvider = StubProvider.noop();
-        ContainerPage page = ContainerPage.Tcreate(dummyProvider);
+        ContainerPage page = ContainerPage.testCreate(dummyProvider);
         injectContainers(page, sampleList);
 
         // Press '/' to start filtering
@@ -311,7 +311,7 @@ class ContainerPageTest {
 
     @Test
     void navigatesTheCardGridInTwoDimensions() throws IOException {
-        ContainerPage page = ContainerPage.Tcreate(StubProvider.noop());
+        ContainerPage page = ContainerPage.testCreate(StubProvider.noop());
         injectContainers(page, many(7));
         TerminalSize size = new TerminalSize(120, 35);
         writeSnapshot("containers-grid", size, page);
@@ -338,7 +338,7 @@ class ContainerPageTest {
 
     @Test
     void scrollsTheGridToKeepTheSelectionVisible() throws IOException {
-        ContainerPage page = ContainerPage.Tcreate(StubProvider.noop());
+        ContainerPage page = ContainerPage.testCreate(StubProvider.noop());
         injectContainers(page, many(40));
         TerminalSize size = new TerminalSize(80, 24);
         writeSnapshot("containers-scroll", size, page);
@@ -355,7 +355,7 @@ class ContainerPageTest {
 
     @Test
     void mouseClickOpensACardAndClickingOutsideOrOnTheBorderClosesIt() throws IOException {
-        ContainerPage page = ContainerPage.Tcreate(StubProvider.noop());
+        ContainerPage page = ContainerPage.testCreate(StubProvider.noop());
         page.onShow(Runnable::run);
         injectContainers(page, many(3));
         TerminalSize size = new TerminalSize(120, 35);
@@ -394,7 +394,7 @@ class ContainerPageTest {
     void convertsIconsForNewContainersWhileRunning() throws IOException {
         String svg = "<svg viewBox=\"0 0 24 24\"><path d=\"M0 0h24v24H0z\"/></svg>";
         List<String> fetched = new ArrayList<>();
-        ContainerIconCache cache = ContainerIconCache.Tcreate(directory.resolve("icons.json"), slug -> {
+        ContainerIconCache cache = ContainerIconCache.testCreate(directory.resolve("icons.json"), slug -> {
             fetched.add(slug);
             return "nginx".equals(slug) || "redis".equals(slug) ? Optional.of(svg) : Optional.empty();
         });
@@ -467,7 +467,7 @@ class ContainerPageTest {
                     }
                 });
 
-        ContainerPage page = ContainerPage.Tcreate(provider);
+        ContainerPage page = ContainerPage.testCreate(provider);
         page.onShow(Runnable::run);
         assertEquals("alpha", textContainerName(page));
 
@@ -503,15 +503,15 @@ class ContainerPageTest {
                 (action, id) -> {
                     // no-op
                 });
-        ContainerPage page = ContainerPage.Tcreate(provider);
+        ContainerPage page = ContainerPage.testCreate(provider);
         page.onShow(Runnable::run);
         page.handleKey(new KeyStroke(KeyType.Enter));
 
         TerminalSize size = new TerminalSize(120, 35);
-        assertEquals(Theme.ACCENT, selectedChevronColor(size, page));
+        assertEquals(Theme.accent(), selectedChevronColor(size, page));
 
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(Theme.CRITICAL, selectedChevronColor(size, page));
+        assertEquals(Theme.critical(), selectedChevronColor(size, page));
         page.onHide();
     }
 
@@ -540,7 +540,7 @@ class ContainerPageTest {
     }
 
     private static void injectContainers(ContainerPage page, List<RContainerSnapshot> list) {
-        page.TsetContainers(list);
+        page.testSetContainers(list);
     }
 
     private static void writeSnapshot(String prefix, TerminalSize size, ContainerPage page) throws IOException {

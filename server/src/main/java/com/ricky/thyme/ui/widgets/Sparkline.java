@@ -1,6 +1,7 @@
 package com.ricky.thyme.ui.widgets;
 
 import com.googlecode.lanterna.graphics.TextGraphics;
+import com.ricky.thyme.ui.Theme;
 
 /**
  * An inline sparkline drawn entirely with Unicode block elements.
@@ -49,6 +50,40 @@ public final class Sparkline {
                 ? buildBraille(history, width)
                 : buildBlock(history, width);
         g.putString(x, y, line);
+    }
+
+    /**
+     * Draws the sparkline using a 3-stop gradient evaluated per column by sample value.
+     */
+    public static void draw(
+            TextGraphics g,
+            int x, int y, int width,
+            double[] history,
+            Theme.Gradient gradient,
+            boolean braille) {
+        if (width <= 0 || history == null || history.length == 0) return;
+        if (gradient == null) {
+            draw(g, x, y, width, history, Theme.primary(), braille);
+            return;
+        }
+        String line = braille ? buildBraille(history, width) : buildBlock(history, width);
+        int capacity = braille ? width * 2 : width;
+        int histStart = Math.max(0, history.length - capacity);
+        int histCount = history.length - histStart;
+        int padCount = capacity - histCount;
+        for (int col = 0; col < width && col < line.length(); col++) {
+            double peak;
+            if (braille) {
+                double left = valueAt(history, histStart, padCount, col * 2);
+                double right = valueAt(history, histStart, padCount, col * 2 + 1);
+                peak = Math.max(left, right);
+            } else {
+                peak = valueAt(history, histStart, padCount, col);
+            }
+            double ratio = Math.max(0.0, Math.min(1.0, peak / 100.0));
+            g.setForegroundColor(gradient.at(ratio));
+            g.putString(x + col, y, String.valueOf(line.charAt(col)));
+        }
     }
 
     /**

@@ -39,11 +39,11 @@ public final class DockerContainerProvider implements IContainerProvider {
         this.client = Objects.requireNonNull(client, "client");
     }
 
-    public static DockerContainerProvider Tcreate(IDockerEngineClient client) {
+    public static DockerContainerProvider testCreate(IDockerEngineClient client) {
         return new DockerContainerProvider(client);
     }
 
-    IDockerEngineClient Tclient() {
+    IDockerEngineClient testClient() {
         return client;
     }
 

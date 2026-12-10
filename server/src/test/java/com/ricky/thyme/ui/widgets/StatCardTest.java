@@ -18,7 +18,7 @@ class StatCardTest {
             var g = screen.newTextGraphics();
             assertDoesNotThrow(() -> StatCard.draw(
                     g, 0, 0, 24, 5,
-                    "CPU %", "42%", Theme.INK,
+                    "CPU %", "42%", Theme.ink(),
                     new double[]{10, 20, 30, 40, 50},
                     "current", true));
         }
@@ -31,7 +31,7 @@ class StatCardTest {
             screen.startScreen();
             assertDoesNotThrow(() -> StatCard.draw(
                     screen.newTextGraphics(), 0, 0, 20, 4,
-                    "RAM", "n/a", Theme.INK_MUTED,
+                    "RAM", "n/a", Theme.inkMuted(),
                     null, null, false));
         }
     }
@@ -43,7 +43,7 @@ class StatCardTest {
             screen.startScreen();
             var g = screen.newTextGraphics();
             assertDoesNotThrow(() -> StatCard.draw(
-                    g, 0, 0, 2, 1, "CPU", "42%", Theme.INK, new double[]{50}, null, false));
+                    g, 0, 0, 2, 1, "CPU", "42%", Theme.ink(), new double[]{50}, null, false));
         }
     }
 
@@ -53,7 +53,7 @@ class StatCardTest {
         try (var screen = new TerminalScreen(term)) {
             screen.startScreen();
             StatCard.draw(screen.newTextGraphics(), 0, 0, 24, 5,
-                    "CPU", "42%", Theme.INK,
+                    "CPU", "42%", Theme.ink(),
                     new double[]{10, 20, 30, 40, 50}, "current", true);
             screen.refresh();
 

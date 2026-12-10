@@ -38,7 +38,7 @@ public final class Panel {
      * @param title optional title placed in the top border (may be {@code null})
      */
     public static void draw(TextGraphics g, int x, int y, int w, int h, String title) {
-        draw(g, x, y, w, h, title, Theme.HAIRLINE);
+        draw(g, x, y, w, h, title, Theme.hairline());
     }
 
     /**
@@ -46,14 +46,14 @@ public final class Panel {
      */
     public static void draw(
             TextGraphics g, int x, int y, int w, int h, String title, TextColor borderColor) {
-        TextColor effectiveBorder = borderColor != null ? borderColor : Theme.HAIRLINE;
+        TextColor effectiveBorder = borderColor != null ? borderColor : Theme.hairline();
         Theme.drawPanel(g, x, y, w, h, effectiveBorder);
         if (title != null && !title.isEmpty() && w > 4) {
             // Embed "─ Title ─" into the top border row
             String label = " " + title + " ";
             String clipped = Theme.clipToWidth(label, w - 4);
-            TextColor titleColor = Theme.ACCENT.equals(effectiveBorder)
-                    ? Theme.ACCENT : Theme.INK_SECONDARY;
+            TextColor titleColor = Theme.accent().equals(effectiveBorder)
+                    ? Theme.accent() : Theme.inkSecondary();
             Theme.put(g, x + 2, y, clipped.length(), clipped, titleColor, true);
         }
     }

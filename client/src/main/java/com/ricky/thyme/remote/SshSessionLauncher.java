@@ -21,7 +21,7 @@ public final class SshSessionLauncher {
         this.processStarter = processStarter;
     }
 
-    static SshSessionLauncher Tcreate(TProcessStarter processStarter) {
+    static SshSessionLauncher testCreate(TProcessStarter processStarter) {
         return new SshSessionLauncher(processStarter);
     }
 

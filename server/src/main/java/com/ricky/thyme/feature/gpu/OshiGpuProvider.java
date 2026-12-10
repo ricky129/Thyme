@@ -28,11 +28,11 @@ public final class OshiGpuProvider implements IGPUProvider {
         this.cards = List.copyOf(Objects.requireNonNull(cards, "cards"));
     }
 
-    static OshiGpuProvider Tcreate(GraphicsCard gpu, IGpuTelemetryBackend backend) {
+    static OshiGpuProvider testCreate(GraphicsCard gpu, IGpuTelemetryBackend backend) {
         return new OshiGpuProvider(List.of(new TCard(gpu, backend)));
     }
 
-    static OshiGpuProvider Tcreate(List<TCard> cards) {
+    static OshiGpuProvider testCreate(List<TCard> cards) {
         return new OshiGpuProvider(cards);
     }
 
@@ -94,11 +94,11 @@ public final class OshiGpuProvider implements IGPUProvider {
                 return;
             }
 
-            Long memoryTotalBytes = nonNegative(backend.getVramTotal(deviceId));
+            Long memoryTotalBytes = nonNegativeLong(backend.getVramTotal(deviceId));
             if (memoryTotalBytes == null) {
                 memoryTotalBytes = positiveOrNull(gpu.getVRam());
             }
-            Long memoryUsedBytes = nonNegative(backend.getVramUsed(deviceId));
+            Long memoryUsedBytes = nonNegativeLong(backend.getVramUsed(deviceId));
             if (memoryTotalBytes != null && memoryUsedBytes != null && memoryUsedBytes > memoryTotalBytes) {
                 memoryUsedBytes = null;
             }
@@ -109,11 +109,16 @@ public final class OshiGpuProvider implements IGPUProvider {
                     validPercentage(backend.getGpuUtilization(deviceId)),
                     memoryTotalBytes,
                     memoryUsedBytes,
-                    nonNegative(backend.getTemperature(deviceId)),
-                    nonNegative(backend.getPowerDraw(deviceId)),
-                    null,
-                    nonNegative(backend.getCoreClockMhz(deviceId)),
-                    nonNegative(backend.getMemoryClockMhz(deviceId))));
+                    nonNegativeDouble(backend.getTemperature(deviceId)),
+                    nonNegativeDouble(backend.getPowerDraw(deviceId)),
+                    nonNegativeDouble(backend.getPowerLimit(deviceId)),
+                    nonNegativeLong(backend.getCoreClockMhz(deviceId)),
+                    nonNegativeLong(backend.getMemoryClockMhz(deviceId)),
+                    validPercentage(backend.getMemoryUtilization(deviceId)),
+                    validPercentage(backend.getEncoderUtilization(deviceId)),
+                    validPercentage(backend.getDecoderUtilization(deviceId)),
+                    nonNegativeLong(backend.getPcieTxBytesPerSecond(deviceId)),
+                    nonNegativeLong(backend.getPcieRxBytesPerSecond(deviceId))));
         } catch (RuntimeException e) {
             String message = e.getMessage() == null || e.getMessage().isBlank()
                     ? e.getClass().getSimpleName()
@@ -158,11 +163,11 @@ public final class OshiGpuProvider implements IGPUProvider {
         return Double.isFinite(value) && value >= 0 && value <= 100 ? value : null;
     }
 
-    private static Double nonNegative(double value) {
+    private static Double nonNegativeDouble(double value) {
         return Double.isFinite(value) && value >= 0 ? value : null;
     }
 
-    private static Long nonNegative(long value) {
+    private static Long nonNegativeLong(long value) {
         return value >= 0 ? value : null;
     }
 

@@ -42,10 +42,10 @@ class UiSnapshotTest {
 
         for (TerminalSize size : SIZES) {
             writeSnapshot("overview", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
                             temperature, gpu, disk, events, null, 0, false));
             writeSnapshot("detail", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
                             temperature, gpu, disk, events, null, 0, true,
                             TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 899, false, true));
         }
@@ -80,7 +80,7 @@ class UiSnapshotTest {
         int[] cursors = {89, -1, 50, -1};
         for (TerminalSize size : SIZES) {
             writeSnapshot("per-core", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
+                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
                             history(25, 18), history(68, 900), history(5, 900), history(54, 900),
                             history(12, 900), history(3.5, 900), new EventLogBuffer(), null,
                             0, true, TimeSeriesBuffer.Range.ONE_HOUR, 17, true, true,
@@ -102,7 +102,7 @@ class UiSnapshotTest {
         TerminalSize size = new TerminalSize(120, 35);
         RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
+                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
                         history(42, 900), history(68, 150), history(12, 150),
                         history(54, 900), history(12, 900), history(3.5, 900),
                         new EventLogBuffer(), null, 1, true,
@@ -119,7 +119,7 @@ class UiSnapshotTest {
         TerminalSize size = new TerminalSize(120, 35);
         RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail-zero-swap", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
+                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
                         history(42, 900), history(68, 150), flatHistory(0, 150),
                         history(54, 900), history(12, 900), history(3.5, 900),
                         new EventLogBuffer(), null, 1, true,
@@ -136,7 +136,7 @@ class UiSnapshotTest {
         TerminalSize size = new TerminalSize(120, 35);
         RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail-swap-drop", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot,
+                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
                         history(42, 900), history(68, 150), swapDropHistory(150),
                         history(54, 900), history(12, 900), history(3.5, 900),
                         new EventLogBuffer(), null, 1, true,
@@ -161,12 +161,12 @@ class UiSnapshotTest {
         TimeSeriesBuffer swap = history(5, 900);
         for (TerminalSize size : SIZES) {
             writeSnapshot("filesystem-overview", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
                             swap, temperature, gpu, disk, new EventLogBuffer(), null, 0, false,
                             TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true,
                             List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false));
             writeSnapshot("disk-detail", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
+                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
                             swap, temperature, gpu, disk, new EventLogBuffer(), null,
                             ROverviewCard.SYSTEM_CARD_COUNT, true,
                             TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
@@ -174,7 +174,7 @@ class UiSnapshotTest {
                             false, "", 1));
         }
         writeSnapshot("disk-detail-write", new TerminalSize(120, 35), (graphics, terminalSize) ->
-                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot, cpu, memory,
+                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
                         swap, temperature, gpu, disk, new EventLogBuffer(), null,
                         ROverviewCard.SYSTEM_CARD_COUNT, true,
                         TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
@@ -257,7 +257,7 @@ class UiSnapshotTest {
     void keepsSingleDiskTotalCardWhenNoFilesystemsExist() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
         writeSnapshot("disk-total-fallback", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.Tdraw(graphics, terminalSize, snapshot(),
+                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot(),
                         history(42, 900), history(68, 900), history(54, 900), history(12, 900),
                         history(3.5, 900), new EventLogBuffer(), null, 0, false));
         String text = Files.readString(

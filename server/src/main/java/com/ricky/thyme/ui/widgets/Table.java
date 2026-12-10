@@ -48,7 +48,7 @@ public final class Table {
         if (headers != null && h > 1) {
             drawRow(g, x, y, w, headers, cw, false, false);
             // Separator
-            Theme.put(g, x, y + 1, w, String.valueOf(Theme.H).repeat(w), Theme.HAIRLINE);
+            Theme.put(g, x, y + 1, w, String.valueOf(Theme.H).repeat(w), Theme.hairline());
             row = 2;
         }
 
@@ -76,11 +76,11 @@ public final class Table {
             String cell = (c < cells.length && cells[c] != null) ? cells[c] : "";
             int cw = Math.min(colWidths[c], x + totalW - col);
             if (selected) {
-                Theme.put(g, col, y, cw, cell, Theme.ACCENT, true);
+                Theme.put(g, col, y, cw, cell, Theme.accent(), true);
             } else if (isData) {
-                Theme.put(g, col, y, cw, cell, Theme.INK_SECONDARY);
+                Theme.put(g, col, y, cw, cell, Theme.inkSecondary());
             } else {
-                Theme.put(g, col, y, cw, cell, Theme.INK_MUTED, true);
+                Theme.put(g, col, y, cw, cell, Theme.inkMuted(), true);
             }
             col += cw + 1; // 1-column separator
         }

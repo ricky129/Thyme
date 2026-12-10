@@ -54,59 +54,59 @@ class ThemeTest {
 
     @Test
     void utilizationColorNull() {
-        assertEquals(Theme.INK_MUTED, Theme.utilizationColor(null));
+        assertEquals(Theme.inkMuted(), Theme.utilizationColor(null));
     }
 
     @Test
     void utilizationColorNormal() {
-        assertEquals(Theme.INK, Theme.utilizationColor(50.0));
+        assertEquals(Theme.good(), Theme.utilizationColor(50.0));
     }
 
     @Test
     void utilizationColorWarning() {
-        assertEquals(Theme.WARM, Theme.utilizationColor(80.0));
-        assertEquals(Theme.WARM, Theme.utilizationColor(94.9));
+        assertEquals(Theme.warm(), Theme.utilizationColor(80.0));
+        assertEquals(Theme.warm(), Theme.utilizationColor(94.9));
     }
 
     @Test
     void utilizationColorCritical() {
-        assertEquals(Theme.CRITICAL, Theme.utilizationColor(95.0));
-        assertEquals(Theme.CRITICAL, Theme.utilizationColor(100.0));
+        assertEquals(Theme.critical(), Theme.utilizationColor(95.0));
+        assertEquals(Theme.critical(), Theme.utilizationColor(100.0));
     }
 
     // ── filesystemColor ──────────────────────────────────────────────────────
 
     @Test
     void filesystemColorWarn() {
-        assertEquals(Theme.WARM, Theme.TfilesystemColor(85.0));
-        assertEquals(Theme.WARM, Theme.TfilesystemColor(94.9));
+        assertEquals(Theme.warm(), Theme.testFilesystemColor(85.0));
+        assertEquals(Theme.warm(), Theme.testFilesystemColor(94.9));
     }
 
     @Test
     void filesystemColorCritical() {
-        assertEquals(Theme.CRITICAL, Theme.TfilesystemColor(95.0));
+        assertEquals(Theme.critical(), Theme.testFilesystemColor(95.0));
     }
 
     @Test
     void filesystemColorNormal() {
-        assertEquals(Theme.INK, Theme.TfilesystemColor(50.0));
+        assertEquals(Theme.good(), Theme.testFilesystemColor(50.0));
     }
 
     // ── temperatureColor ─────────────────────────────────────────────────────
 
     @Test
     void temperatureColorWarn() {
-        assertEquals(Theme.WARM, Theme.temperatureColor(80.0));
+        assertEquals(Theme.warm(), Theme.temperatureColor(80.0));
     }
 
     @Test
     void temperatureColorCritical() {
-        assertEquals(Theme.CRITICAL, Theme.temperatureColor(90.0));
+        assertEquals(Theme.critical(), Theme.temperatureColor(90.0));
     }
 
     @Test
     void temperatureColorNormal() {
-        assertEquals(Theme.INK, Theme.temperatureColor(60.0));
+        assertEquals(Theme.good(), Theme.temperatureColor(60.0));
     }
 
     // ── drawPanel (smoke test via VirtualTerminal) ───────────────────────────
@@ -118,7 +118,7 @@ class ThemeTest {
         try (var screen = new com.googlecode.lanterna.screen.TerminalScreen(terminal)) {
             screen.startScreen();
             var g = screen.newTextGraphics();
-            Theme.drawPanel(g, 0, 0, 20, 6, Theme.HAIRLINE);
+            Theme.drawPanel(g, 0, 0, 20, 6, Theme.hairline());
             screen.refresh();
             assertEquals(Theme.TL, terminal.getCharacter(0, 0).getCharacter());
             assertEquals(Theme.TR, terminal.getCharacter(19, 0).getCharacter());
@@ -136,9 +136,60 @@ class ThemeTest {
         try (var screen = new com.googlecode.lanterna.screen.TerminalScreen(terminal)) {
             screen.startScreen();
             var g = screen.newTextGraphics();
-            assertDoesNotThrow(() -> Theme.drawPanel(g, 0, 0, 1, 1, Theme.HAIRLINE));
+            assertDoesNotThrow(() -> Theme.drawPanel(g, 0, 0, 1, 1, Theme.hairline()));
         } catch (Exception e) {
             fail("setup threw: " + e);
         }
+    }
+
+    // ── presets & gradients ──────────────────────────────────────────────────
+
+    @Test
+    void presetParseAndCycle() {
+        assertEquals(Theme.Preset.WARM_EARTH, Theme.Preset.parse(null));
+        assertEquals(Theme.Preset.WARM_EARTH, Theme.Preset.parse("nonsense"));
+        assertEquals(Theme.Preset.BOTANICAL_THYME, Theme.Preset.parse("Thyme"));
+        assertEquals(Theme.Preset.QUIET_INSTRUMENT, Theme.Preset.parse("mono"));
+        assertEquals(Theme.Preset.BOTANICAL_THYME, Theme.Preset.WARM_EARTH.next());
+        assertEquals(Theme.Preset.WARM_EARTH, Theme.Preset.QUIET_INSTRUMENT.next());
+    }
+
+    @Test
+    void setPresetChangesRolesButKeepsTransparentBackground() {
+        Theme.Preset previous = Theme.preset();
+        try {
+            Theme.setPreset(Theme.Preset.WARM_EARTH);
+            var warmInk = Theme.ink();
+            Theme.setPreset(Theme.Preset.QUIET_INSTRUMENT);
+            assertEquals(Theme.Preset.QUIET_INSTRUMENT, Theme.preset());
+            assertEquals(com.googlecode.lanterna.TextColor.ANSI.DEFAULT, Theme.page());
+            assertEquals(com.googlecode.lanterna.TextColor.ANSI.DEFAULT, Theme.surface());
+            assertNotNull(warmInk);
+        } finally {
+            Theme.setPreset(previous);
+        }
+    }
+
+    @Test
+    void gradientInterpolatesAndFallsBack() {
+        var gradient = new Theme.Gradient(new Theme.Rgb(0, 0, 0), new Theme.Rgb(100, 100, 100),
+                new Theme.Rgb(200, 200, 200),
+                com.googlecode.lanterna.TextColor.ANSI.GREEN,
+                com.googlecode.lanterna.TextColor.ANSI.YELLOW,
+                com.googlecode.lanterna.TextColor.ANSI.RED);
+        assertEquals(new com.googlecode.lanterna.TextColor.RGB(0, 0, 0),
+                Theme.testGradientColor(gradient, -1, true, false, false));
+        assertEquals(new com.googlecode.lanterna.TextColor.RGB(50, 50, 50),
+                Theme.testGradientColor(gradient, 0.25, true, false, false));
+        assertEquals(new com.googlecode.lanterna.TextColor.RGB(200, 200, 200),
+                Theme.testGradientColor(gradient, 2, true, false, false));
+        assertTrue(Theme.testGradientColor(gradient, 0.5, false, true, false)
+                instanceof com.googlecode.lanterna.TextColor.Indexed);
+        assertEquals(com.googlecode.lanterna.TextColor.ANSI.GREEN,
+                Theme.testGradientColor(gradient, 0.1, false, false, false));
+        assertEquals(com.googlecode.lanterna.TextColor.ANSI.RED,
+                Theme.testGradientColor(gradient, 0.9, false, false, false));
+        assertEquals(com.googlecode.lanterna.TextColor.ANSI.DEFAULT,
+                Theme.testGradientColor(gradient, 0.5, true, false, true));
     }
 }

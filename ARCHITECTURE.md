@@ -85,10 +85,10 @@ Paths below are relative to the repository root.
 | `server/src/main/java/com/ricky/thyme/ui/Shell.java` | Owns the screen, input/render loop, refresh scheduling, and page navigation. |
 | `server/src/main/java/com/ricky/thyme/exec/ICommandRunner.java` | Interface for external feature commands, including the structured result record. |
 | `server/src/main/java/com/ricky/thyme/exec/ProcessICommandRunner.java` | Runs bounded child processes and collects their output. |
-| `server/src/main/java/com/ricky/thyme/feature/dashboard/DashboardPage.java`, `RDashboardSnapshot.java` | Collects/composes system metrics and renders the main dashboard. |
-| `server/src/main/java/com/ricky/thyme/feature/cpu/` | CPU snapshot and OSHI provider. |
-| `server/src/main/java/com/ricky/thyme/feature/memory/` | Memory snapshot, OSHI provider, and standalone memory page. |
-| `server/src/main/java/com/ricky/thyme/feature/gpu/` | GPU provider contract (`IGPUProvider`), immutable readings/snapshots (`RGpuReading`, `RGpuSnapshot`), stateless telemetry backends (`IGpuTelemetryBackend`, `NvidiaGPUProvider`, `AMDGPUProvider`, `IntelGPUProvider`, `LinuxDrmSysfs`), and multi-GPU provider (`OshiGpuProvider`). |
+| `server/src/main/java/com/ricky/thyme/feature/dashboard/` | `DashboardPage` (metric sampling, focus/overlay state), `RDashboardSnapshot`, `ROverviewCard`, `RGpuSeries` (GPU utilization, VRAM %, ENC/DEC, PCIe TX/RX histories), `DashboardOverviewRenderer` (layout, hit-testing, KPI drill-ins, slim Events sidebar), `DashboardTileDetails` (btop-style CPU per-core graphs, padded RAM/GPU tiles with ENC/DEC graphs, and multi-panel GPU drill-in), and `EventsOverlayRenderer` (scrollable/expandable Events drill-in overlay). |
+| `server/src/main/java/com/ricky/thyme/feature/cpu/` | CPU snapshot (`RCpuSnapshot` with `highestFrequencyHz()`, `LoadAverage`, package power, and per-core temps), `LinuxCpuSensors` (RAPL/hwmon power & `coretemp` per-core temps), and `OshiCpuProvider`. |
+| `server/src/main/java/com/ricky/thyme/feature/memory/` | Memory snapshot (`RMemorySnapshot` with `availableBytes()`), OSHI provider, and standalone memory page. |
+| `server/src/main/java/com/ricky/thyme/feature/gpu/` | GPU provider contract (`IGPUProvider`), immutable readings/snapshots (`RGpuReading`, `RGpuSnapshot` including VRAM controller util, ENC/DEC, PCIe TX/RX, power limit), stateless telemetry backends (`IGpuTelemetryBackend`, `NvidiaGPUProvider` + JNA `NvmlExtended`, `AMDGPUProvider`, `IntelGPUProvider`, `LinuxDrmSysfs`), and multi-GPU provider (`OshiGpuProvider`). |
 | `server/src/main/java/com/ricky/thyme/feature/disk/` | Disk/filesystem snapshot and Linux collection provider. |
 | `server/src/main/java/com/ricky/thyme/feature/network/` | Network snapshot and provider contract (collection logic still to be implemented). |
 | `server/src/main/java/com/ricky/thyme/feature/services/` | systemd service model, provider, and standalone page implementation. |
@@ -114,7 +114,7 @@ Paths below are relative to the repository root.
 | Change | Main files to update | Tests or checks |
 |---|---|---|
 | Add a monitored metric | Relevant `server/.../feature/<name>/*Provider.java` and `R*Snapshot.java`; connect it in `DashboardPage.java` and `RDashboardSnapshot.java` | Tests under `server/src/test/java/com/ricky/thyme/feature/<name>/`; dashboard tests if composition/rendering changes |
-| Change dashboard layout or metric display | `server/.../feature/dashboard/DashboardPage.java`; update the snapshot only if collected data changes | Dashboard-focused tests; `server/.../ui/ShellTest.java` only if navigation/lifecycle changes |
+| Change dashboard layout or metric display | `server/.../feature/dashboard/DashboardPage.java`, `DashboardOverviewRenderer.java`, `DashboardTileDetails.java`, `EventsOverlayRenderer.java`; update snapshots only if collected data changes | Dashboard-focused tests (`DashboardOverviewRendererTest`, `DashboardPageTest`, `UiSnapshotTest`); `server/.../ui/ShellTest.java` only if navigation/lifecycle changes |
 | Change terminal lifecycle, refresh cadence, or page navigation | `server/.../ui/Shell.java` and `Page.java` | `server/src/test/java/com/ricky/thyme/ui/ShellTest.java` |
 | Change container data or actions | `server/.../feature/containers/IContainerProvider.java`, `DockerContainerProvider.java`, `UnixSocketDockerClient.java`, `RContainerSnapshot.java`, and/or `ContainerPage.java` | Container provider tests and shell tests for navigation |
 | Change service discovery or actions | `server/.../feature/services/ServiceProvider.java`, `RServiceSnapshot.java`, and active page integration | Service provider tests and page/shell tests |

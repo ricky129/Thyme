@@ -47,12 +47,12 @@ public final class Overlay {
         int oy = (termH - oh) / 2;
 
         // Solid background (like drill-in panels) so content underneath doesn't bleed through
-        g.setBackgroundColor(Theme.SURFACE);
+        g.setBackgroundColor(Theme.surface());
         g.fillRectangle(new com.googlecode.lanterna.TerminalPosition(ox, oy),
                 new com.googlecode.lanterna.TerminalSize(ow, oh), ' ');
 
         // Border + title
-        Panel.draw(g, ox, oy, ow, oh, title);
+        Panel.draw(g, ox, oy, ow, oh, title, Theme.overlayBorder());
 
         int ix = Panel.interiorX(ox);
         int iy = Panel.interiorY(oy);
@@ -64,13 +64,13 @@ public final class Overlay {
             int start = Math.max(0, scrollOffset);
             int row = 0;
             for (int i = start; i < lines.size() && row < ih; i++, row++) {
-                Theme.put(g, ix, iy + row, iw, lines.get(i), Theme.INK_SECONDARY);
+                Theme.put(g, ix, iy + row, iw, lines.get(i), Theme.inkSecondary());
             }
         }
 
         // Footer hint
         if (footer != null) {
-            Theme.put(g, ix, iy + ih, iw, footer, Theme.INK_MUTED);
+            Theme.put(g, ix, iy + ih, iw, footer, Theme.inkMuted());
         }
     }
 }

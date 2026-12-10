@@ -24,19 +24,19 @@ class ContainerProviderTest {
     @Test
     void wiresSocketPathsAndEngineClient() {
         UnixSocketDockerClient defaultClient = new UnixSocketDockerClient();
-        assertEquals(UnixSocketDockerClient.DEFAULT_SOCKET_PATH, defaultClient.TsocketPath());
+        assertEquals(UnixSocketDockerClient.DEFAULT_SOCKET_PATH, defaultClient.testSocketPath());
 
         Path customSocket = Path.of("/tmp/test-docker.sock");
         DockerContainerProvider pathProvider = new DockerContainerProvider(customSocket);
-        assertNotNull(pathProvider.Tclient());
+        assertNotNull(pathProvider.testClient());
 
         IDockerEngineClient.Response ok = new IDockerEngineClient.Response(
                 200, Map.of(), "{}".getBytes(StandardCharsets.UTF_8));
         assertEquals("{}", ok.bodyString());
 
         IDockerEngineClient fakeClient = (method, path) -> ok;
-        DockerContainerProvider provider = DockerContainerProvider.Tcreate(fakeClient);
-        assertSame(fakeClient, provider.Tclient());
+        DockerContainerProvider provider = DockerContainerProvider.testCreate(fakeClient);
+        assertSame(fakeClient, provider.testClient());
     }
 
     @Test
@@ -146,7 +146,7 @@ class ContainerProviderTest {
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };
 
-        List<RContainerSnapshot> containers = DockerContainerProvider.Tcreate(fakeClient).list();
+        List<RContainerSnapshot> containers = DockerContainerProvider.testCreate(fakeClient).list();
 
         assertEquals(List.of("web", "db"), containers.stream().map(RContainerSnapshot::name).toList());
 
@@ -201,7 +201,7 @@ class ContainerProviderTest {
                 return json(200, "{}");
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };
-        return DockerContainerProvider.Tcreate(fakeClient).list().getFirst().icon();
+        return DockerContainerProvider.testCreate(fakeClient).list().getFirst().icon();
     }
 
     @Test
@@ -232,7 +232,7 @@ class ContainerProviderTest {
             throw new AssertionError("Unexpected request: " + method + " " + path);
         };
 
-        DockerContainerProvider provider = DockerContainerProvider.Tcreate(fakeClient);
+        DockerContainerProvider provider = DockerContainerProvider.testCreate(fakeClient);
         provider.stop(RUNNING_ID);
         provider.start(STOPPED_ID);
         provider.restart(RUNNING_ID);
@@ -245,14 +245,14 @@ class ContainerProviderTest {
         assertTrue(calls.contains("POST /containers/" + STOPPED_ID + "/start"));
         assertTrue(calls.contains("POST /containers/" + RUNNING_ID + "/restart"));
 
-        DockerContainerProvider failingProvider = DockerContainerProvider.Tcreate(
+        DockerContainerProvider failingProvider = DockerContainerProvider.testCreate(
                 (method, path) -> json(500, "{\"message\":\"daemon error\"}"));
         assertThrows(IOException.class, () -> failingProvider.stop(RUNNING_ID));
     }
 
     @Test
     void refusesNonIdInputsBeforeCallingDockerSocket() {
-        DockerContainerProvider provider = DockerContainerProvider.Tcreate((method, path) -> {
+        DockerContainerProvider provider = DockerContainerProvider.testCreate((method, path) -> {
             throw new AssertionError("invalid id must not invoke Docker socket");
         });
 

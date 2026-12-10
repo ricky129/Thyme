@@ -13,7 +13,7 @@ class MetricSchedulerTest {
         AtomicInteger calls = new AtomicInteger();
         try (MetricScheduler scheduler = new MetricScheduler()) {
             scheduler.register(buffer, Duration.ofSeconds(5), () -> calls.incrementAndGet());
-            for (int i = 0; i < 10; i++) scheduler.TtickNow();
+            for (int i = 0; i < 10; i++) scheduler.testTickNow();
         }
         assertEquals(2, calls.get());
         assertArrayEquals(new double[]{Double.NaN, Double.NaN, Double.NaN, Double.NaN, 1,

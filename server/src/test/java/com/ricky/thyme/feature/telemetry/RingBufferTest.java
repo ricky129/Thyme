@@ -19,7 +19,7 @@ class RingBufferTest {
     @Test
     void initialEmptyState() {
         RingBuffer rb = new RingBuffer(5);
-        assertEquals(5, rb.Tcapacity());
+        assertEquals(5, rb.testCapacity());
         assertEquals(0, rb.size());
         assertTrue(rb.isEmpty());
         assertTrue(Double.isNaN(rb.latestValue()));
@@ -83,10 +83,10 @@ class RingBufferTest {
         });
         Thread reader = new Thread(() -> {
             try { start.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-            for (int i = 0; i < 10_000; i++) assertTrue(rb.toArray().length <= rb.Tcapacity());
+            for (int i = 0; i < 10_000; i++) assertTrue(rb.toArray().length <= rb.testCapacity());
         });
         writer.start(); reader.start(); start.countDown();
         writer.join(); reader.join();
-        assertEquals(rb.Tcapacity(), rb.size());
+        assertEquals(rb.testCapacity(), rb.size());
     }
 }

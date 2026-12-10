@@ -95,7 +95,7 @@ public final class ContainerIconCache {
         load();
     }
 
-    public static ContainerIconCache Tcreate(Path cacheFile, TSvgFetcher fetcher) {
+    public static ContainerIconCache testCreate(Path cacheFile, TSvgFetcher fetcher) {
         return new ContainerIconCache(cacheFile, fetcher);
     }
 
@@ -119,9 +119,8 @@ public final class ContainerIconCache {
     }
 
     private static TSvgFetcher httpFetcher() {
-        HttpClient client = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build();
         return slug -> {
-            try {
+            try (HttpClient client = HttpClient.newBuilder().connectTimeout(HTTP_TIMEOUT).build()) {
                 HttpRequest request = HttpRequest.newBuilder(
                         URI.create("https://cdn.simpleicons.org/" + slug))
                         .timeout(HTTP_TIMEOUT).GET().build();

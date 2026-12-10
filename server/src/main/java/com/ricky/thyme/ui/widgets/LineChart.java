@@ -25,7 +25,16 @@ import java.util.Locale;
 public final class LineChart {
 
     /** A render-only series for a multi-line chart. Dashed series draw a dotted line. */
-    public record Series(String label, double[] samples, TextColor color, boolean dashed) { }
+    public record Series(
+            String label,
+            double[] samples,
+            TextColor color,
+            boolean dashed,
+            Theme.Gradient gradient) {
+        public Series(String label, double[] samples, TextColor color, boolean dashed) {
+            this(label, samples, color, dashed, null);
+        }
+    }
 
     private static final int Y_AXIS_WIDTH = 5; // "100% " or " n/a "
     private static final int X_AXIS_HEIGHT = 1;
@@ -55,7 +64,7 @@ public final class LineChart {
      * @param coverageNote optional note drawn below the title (may be {@code null})
      * @param braille      whether to use braille glyphs for higher resolution
      */
-    public static void Tdraw(
+    public static void testDraw(
             TextGraphics g,
             int x, int y, int w, int h,
             String title,
@@ -87,6 +96,26 @@ public final class LineChart {
             String coverageNote,
             String[] xLabels,
             boolean braille) {
+        draw(g, x, y, w, h, title, unit, samples, maxValue, color, null, cursorIndex,
+                coverageNote, xLabels, braille);
+    }
+
+    /**
+     * Draws the chart with a vertical 3-stop gradient and optional x-axis time labels.
+     */
+    public static void draw(
+            TextGraphics g,
+            int x, int y, int w, int h,
+            String title,
+            String unit,
+            double[] samples,
+            double maxValue,
+            TextColor color,
+            Theme.Gradient gradient,
+            int cursorIndex,
+            String coverageNote,
+            String[] xLabels,
+            boolean braille) {
 
         if (w < 8 || h < 2) return;
 
@@ -99,17 +128,17 @@ public final class LineChart {
         if (plotW < 2 || plotH < 1) return;
 
         // ── Title row ───────────────────────────────────────────────────────
-        Theme.put(g, x, y, w, title != null ? title : "", Theme.INK, true);
+        Theme.put(g, x, y, w, title != null ? title : "", Theme.ink(), true);
         if (coverageNote != null && w > (title != null ? title.length() : 0) + 2) {
             int noteX = x + (title != null ? title.length() : 0) + 2;
-            Theme.put(g, noteX, y, w - (noteX - x), coverageNote, Theme.INK_MUTED);
+            Theme.put(g, noteX, y, w - (noteX - x), coverageNote, Theme.inkMuted());
         }
 
         // ── Y-axis ──────────────────────────────────────────────────────────
         drawYAxis(g, x, plotY, plotH, maxValue, unit);
 
         // ── Plot area ───────────────────────────────────────────────────────
-        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, cursorIndex, braille);
+        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, cursorIndex, braille);
 
         // ── X-axis ──────────────────────────────────────────────────────────
         drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
@@ -128,15 +157,32 @@ public final class LineChart {
             TextColor color,
             String[] xLabels,
             boolean braille) {
+        drawCompact(g, x, y, w, h, unit, samples, maxValue, color, null, xLabels, braille);
+    }
+
+    /**
+     * Draws a compact chart with a vertical 3-stop gradient.
+     */
+    public static void drawCompact(
+            TextGraphics g,
+            int x, int y, int w, int h,
+            String unit,
+            double[] samples,
+            double maxValue,
+            TextColor color,
+            Theme.Gradient gradient,
+            String[] xLabels,
+            boolean braille) {
         if (w < 2 || h < 1) return;
 
         if (h < 4 || w < 10) {
             if (samples == null || samples.length == 0) {
                 String placeholder = w >= 20 ? "waiting for samples" : "waiting";
-                Theme.put(g, x, y + h / 2, w, placeholder, Theme.INK_MUTED);
+                int px = x + Math.max(0, (w - placeholder.length()) / 2);
+                Theme.put(g, px, y + h / 2, w - (px - x), placeholder, Theme.inkMuted());
                 return;
             }
-            drawPlot(g, x, y, w, h, samples, maxValue, color, -1, braille);
+            drawPlot(g, x, y, w, h, samples, maxValue, color, gradient, -1, braille);
             return;
         }
 
@@ -148,7 +194,7 @@ public final class LineChart {
         if (plotW < 2 || plotH < 1) return;
 
         drawYAxis(g, x, plotY, plotH, maxValue, unit);
-        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, -1, braille);
+        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, -1, braille);
         drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
     }
 
@@ -188,7 +234,7 @@ public final class LineChart {
         if (value.dashed()) {
             drawDashedLine(g, x, y, w, h, value.samples(), maxValue, value.color());
         } else {
-            drawPlot(g, x, y, w, h, value.samples(), maxValue, value.color(), -1, braille);
+            drawPlot(g, x, y, w, h, value.samples(), maxValue, value.color(), value.gradient(), -1, braille);
         }
     }
 
@@ -203,7 +249,7 @@ public final class LineChart {
     }
 
     /** Draws multiple series sharing one axis and one crosshair. */
-    public static void TdrawMulti(TextGraphics g, int x, int y, int w, int h,
+    public static void testDrawMulti(TextGraphics g, int x, int y, int w, int h,
             String title, String unit, List<Series> series, double maxValue,
             int cursorIndex, String coverageNote, boolean braille) {
         drawMulti(g, x, y, w, h, title, unit, series, maxValue, cursorIndex,
@@ -221,18 +267,19 @@ public final class LineChart {
         boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 6;
         int plotH = h - 1 - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
         if (plotW < 2 || plotH < 1) return;
-        Theme.put(g, x, y, w, title == null ? "" : title, Theme.INK, true);
+        Theme.put(g, x, y, w, title == null ? "" : title, Theme.ink(), true);
         if (coverageNote != null) {
             int noteX = Math.max(x + (title == null ? 0 : title.length()) + 1,
                     x + w - coverageNote.length());
-            Theme.put(g, noteX, y, Math.max(0, x + w - noteX), coverageNote, Theme.INK_MUTED);
+            Theme.put(g, noteX, y, Math.max(0, x + w - noteX), coverageNote, Theme.inkMuted());
         }
         drawYAxis(g, x, plotY, plotH, maxValue, unit);
         for (Series value : series) {
             if (value.dashed()) {
                 drawDashedLine(g, plotX, plotY, plotW, plotH, value.samples(), maxValue, value.color());
             } else {
-                drawPlot(g, plotX, plotY, plotW, plotH, value.samples(), maxValue, value.color(), -1, braille);
+                drawPlot(g, plotX, plotY, plotW, plotH, value.samples(), maxValue,
+                        value.color(), value.gradient(), -1, braille);
             }
         }
         int column = cursorColumn(series.get(0).samples(), cursorIndex, plotW, braille);
@@ -251,14 +298,14 @@ public final class LineChart {
             TextGraphics g, int x, int y, int plotH, double maxValue, String unit) {
         // Top label
         String top = formatAxisLabel(maxValue, unit);
-        Theme.put(g, x, y, Y_AXIS_WIDTH, top, Theme.INK_MUTED);
+        Theme.put(g, x, y, Y_AXIS_WIDTH, top, Theme.inkMuted());
         // Middle label
         if (plotH > 2) {
             String mid = formatAxisLabel(maxValue / 2, unit);
-            Theme.put(g, x, y + plotH / 2, Y_AXIS_WIDTH, mid, Theme.INK_MUTED);
+            Theme.put(g, x, y + plotH / 2, Y_AXIS_WIDTH, mid, Theme.inkMuted());
         }
         // Bottom label (0)
-        Theme.put(g, x, y + plotH - 1, Y_AXIS_WIDTH, "0" + unit, Theme.INK_MUTED);
+        Theme.put(g, x, y + plotH - 1, Y_AXIS_WIDTH, "0" + unit, Theme.inkMuted());
     }
 
     private static String formatAxisLabel(double value, String unit) {
@@ -288,19 +335,21 @@ public final class LineChart {
             double[] samples,
             double maxValue,
             TextColor color,
+            Theme.Gradient gradient,
             int cursorIndex,
             boolean braille) {
 
         if (samples == null || samples.length == 0) {
-            Theme.put(g, x, y + h / 2, w, "waiting for samples", Theme.INK_MUTED);
+            String msg = "waiting for samples";
+            int px = x + Math.max(0, (w - msg.length()) / 2);
+            Theme.put(g, px, y + h / 2, w - (px - x), msg, Theme.inkMuted());
             return;
         }
 
-        g.setForegroundColor(color);
         if (braille) {
-            drawBraillePlot(g, x, y, w, h, samples, maxValue);
+            drawBraillePlot(g, x, y, w, h, samples, maxValue, color, gradient);
         } else {
-            drawBlockPlot(g, x, y, w, h, samples, maxValue, color);
+            drawBlockPlot(g, x, y, w, h, samples, maxValue, color, gradient);
         }
 
         if (cursorIndex >= 0) {
@@ -314,7 +363,7 @@ public final class LineChart {
 
     /** Solid block fill used when the terminal cannot render braille. */
     private static void drawBlockPlot(TextGraphics g, int x, int y, int w, int h,
-            double[] samples, double maxValue, TextColor color) {
+            double[] samples, double maxValue, TextColor color, Theme.Gradient gradient) {
         int start = Math.max(0, samples.length - w);
         for (int col = 0; col < w; col++) {
             int si = start + col;
@@ -322,7 +371,7 @@ public final class LineChart {
             if (!Double.isNaN(samples[si])) {
                 double v = Math.max(0, Math.min(maxValue, samples[si]));
                 int screenCol = samples.length < w ? w - samples.length + si : col;
-                drawBlockColumn(g, x + screenCol, y, h, v, maxValue, color);
+                drawBlockColumn(g, x + screenCol, y, h, v, maxValue, color, gradient);
             }
         }
     }
@@ -334,12 +383,35 @@ public final class LineChart {
      * doubled.
      */
     private static void drawBraillePlot(TextGraphics g, int x, int y, int w, int h,
-            double[] samples, double maxValue) {
+            double[] samples, double maxValue, TextColor color, Theme.Gradient gradient) {
         int capacity = w * 2;
         int count = Math.min(samples.length, capacity);
         int pad = capacity - count;
+        if (gradient != null && h == 1) {
+            for (int col = 0; col < w; col++) {
+                double left = sampleAt(samples, col * 2, pad, count);
+                double right = sampleAt(samples, col * 2 + 1, pad, count);
+                int leftDots = brailleDots(left, 0, 1, maxValue);
+                int rightDots = brailleDots(right, 0, 1, maxValue);
+                if (leftDots == 0 && rightDots == 0) {
+                    continue;
+                }
+                double peak = Math.max(finiteOrZero(left), finiteOrZero(right));
+                double ratio = maxValue > 0 ? Math.max(0.0, Math.min(1.0, peak / maxValue)) : 0.0;
+                g.setForegroundColor(gradient.at(ratio));
+                g.putString(x + col, y, String.valueOf(brailleChar(leftDots, rightDots)));
+            }
+            return;
+        }
+        if (gradient == null) {
+            g.setForegroundColor(color);
+        }
         char[] rowChars = new char[w];
         for (int row = 0; row < h; row++) {
+            if (gradient != null) {
+                double rowRatio = (double) (h - 1 - row) / (h - 1);
+                g.setForegroundColor(gradient.at(rowRatio));
+            }
             for (int col = 0; col < w; col++) {
                 double left = sampleAt(samples, col * 2, pad, count);
                 double right = sampleAt(samples, col * 2 + 1, pad, count);
@@ -350,6 +422,10 @@ public final class LineChart {
             }
             g.putString(x, y + row, new String(rowChars));
         }
+    }
+
+    private static double finiteOrZero(double value) {
+        return Double.isFinite(value) ? value : 0.0;
     }
 
     /** Right-aligned sample lookup over the braille half-columns. */
@@ -415,7 +491,7 @@ public final class LineChart {
     /** Draws the crosshair: dotted column plus a dot on the sample's value row. */
     private static void drawCrosshair(TextGraphics g, int x, int y, int h,
             double value, double maxValue) {
-        g.setForegroundColor(Theme.ACCENT);
+        g.setForegroundColor(Theme.accent());
         for (int row = y; row < y + h; row++) g.putString(x, row, "┆");
         if (!Double.isNaN(value) && maxValue > 0 && h > 0) {
             double ratio = Math.max(0, Math.min(1.0, value / maxValue));
@@ -434,7 +510,7 @@ public final class LineChart {
      * spaced time labels below it.  Labels that would overlap are skipped.
      */
     private static void drawXAxis(TextGraphics g, int x, int y, int w, String[] labels) {
-        g.setForegroundColor(Theme.BASELINE);
+        g.setForegroundColor(Theme.baseline());
         for (int col = x; col < x + w; col++) g.putString(col, y, "─");
         g.putString(x, y, "└");
         if (labels == null || labels.length == 0 || w < 2) return;
@@ -445,8 +521,8 @@ public final class LineChart {
                     / Math.max(1, labels.length - 1));
             int labelX = labelPosition(anchor, label.length(), index, labels.length, x, w);
             if (labelX <= lastEnd + 1) continue;
-            Theme.put(g, labelX, y + 1, x + w - labelX, label, Theme.INK_MUTED);
-            g.setForegroundColor(Theme.BASELINE);
+            Theme.put(g, labelX, y + 1, x + w - labelX, label, Theme.inkMuted());
+            g.setForegroundColor(Theme.baseline());
             g.putString(anchor, y, "┴");
             lastEnd = labelX + label.length() - 1;
         }
@@ -468,14 +544,21 @@ public final class LineChart {
     }
 
     private static void drawBlockColumn(
-            TextGraphics g, int x, int y, int h, double value, double maxValue, TextColor color) {
+            TextGraphics g, int x, int y, int h, double value, double maxValue,
+            TextColor color, Theme.Gradient gradient) {
         if (maxValue <= 0) return;
         double ratio = Math.max(0, Math.min(1.0, value / maxValue));
         int filledRows = (int) Math.round(ratio * h);
-        g.setForegroundColor(color);
+        if (gradient == null) {
+            g.setForegroundColor(color);
+        }
         for (int row = 0; row < h; row++) {
             int plotRow = y + h - 1 - row; // bottom-up
             if (row < filledRows) {
+                if (gradient != null) {
+                    double rowRatio = h <= 1 ? ratio : (double) row / (h - 1);
+                    g.setForegroundColor(gradient.at(rowRatio));
+                }
                 g.putString(x, plotRow, "█");
             }
         }

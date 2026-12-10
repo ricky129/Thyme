@@ -13,10 +13,10 @@ import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Dock;
-import com.ricky.thyme.ui.widgets.EventLog;
 import com.ricky.thyme.ui.widgets.LineChart;
 import com.ricky.thyme.ui.widgets.Panel;
 import com.ricky.thyme.ui.widgets.Sparkline;
+import com.ricky.thyme.ui.widgets.StatusPill;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -39,10 +39,10 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview with the first KPI selected.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             EventLogBuffer eventLog, String error) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory,
                 new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                 eventLog, error, 0, false);
     }
@@ -50,10 +50,10 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview at one of the supported terminal breakpoints.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             EventLogBuffer eventLog, String error, int selectedCard) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory,
                 new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                 eventLog, error, selectedCard, false);
     }
@@ -61,13 +61,13 @@ public final class DashboardOverviewRenderer {
     /**
      * Compatibility overload for callers that only provide CPU and RAM histories.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
         cpuHistory = safeHistory(cpuHistory);
         memoryHistory = safeHistory(memoryHistory);
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory,
                 new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
                 eventLog, error, selectedCard, details);
     }
@@ -75,12 +75,12 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview or the selected KPI detail overlay.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(),
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(),
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error, selectedCard, details);
     }
 
@@ -98,7 +98,33 @@ public final class DashboardOverviewRenderer {
         }
     }
 
-    static List<TileRect> TcomputeTiles(TerminalSize size) {
+    /** Bounds of the Events sidebar panel in terminal coordinates. */
+    record EventsRect(int x, int y, int width, int height) {
+        boolean contains(int col, int row) {
+            return col >= x && col < x + width && row >= y && row < y + height;
+        }
+    }
+
+    static EventsRect computeEventsRect(TerminalSize size) {
+        if (size == null || size.getColumns() < 120 || size.getRows() < 15) {
+            return null;
+        }
+        int width = size.getColumns();
+        int height = size.getRows();
+        int eventsWidth = slimEventsWidth(width);
+        return new EventsRect(width - eventsWidth, 2, eventsWidth, height - 3);
+    }
+
+    private static int slimEventsWidth(int terminalWidth) {
+        return Math.max(22, Math.min(26, terminalWidth / 5));
+    }
+
+    static boolean hitTestEvents(TerminalSize size, int col, int row) {
+        EventsRect rect = computeEventsRect(size);
+        return rect != null && rect.contains(col, row);
+    }
+
+    static List<TileRect> testComputeTiles(TerminalSize size) {
         return computeTiles(size, 5);
     }
 
@@ -112,7 +138,7 @@ public final class DashboardOverviewRenderer {
         int footerY = height - 1;
         int contentHeight = footerY - contentY;
         boolean showEvents = width >= 120;
-        int eventsWidth = showEvents ? Math.max(28, Math.min(48, width / 3)) : 0;
+        int eventsWidth = showEvents ? slimEventsWidth(width) : 0;
         int collageWidth = showEvents ? width - eventsWidth - 1 : width;
         int colGap = 1;
         int leftWidth = (collageWidth - colGap) / 2;
@@ -150,7 +176,7 @@ public final class DashboardOverviewRenderer {
         return List.copyOf(tiles);
     }
 
-    static int ThitTestTile(TerminalSize size, int col, int row) {
+    static int testHitTestTile(TerminalSize size, int col, int row) {
         return hitTestTile(size, 5, col, row);
     }
 
@@ -183,77 +209,80 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview/detail with an explicit swap history.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
         int width = size.getColumns();
         int height = size.getRows();
-        graphics.setBackgroundColor(Theme.PAGE);
-        graphics.setForegroundColor(Theme.INK);
+        graphics.setBackgroundColor(Theme.page());
+        graphics.setForegroundColor(Theme.ink());
         graphics.fill(' ');
         if (width < 48 || height < 15) {
             Theme.put(graphics, 1, 1, Math.max(0, width - 2),
-                    "Thyme requires a terminal of at least 48x15.", Theme.WARM);
+                    "Thyme requires a terminal of at least 48x15.", Theme.warm());
             return;
         }
 
         drawHeader(graphics, width, snapshot);
         int footerY = height - 1;
         drawFooter(graphics, width, footerY, false, "");
-        drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory,
-                networkRxHistory, new TimeSeriesBuffer(), gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, List.of(), "");
+        drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+                networkRxHistory, new TimeSeriesBuffer(), RGpuSeries.ofUtilization(gpuHistory),
+                diskIoHistory, eventLog, error,
+                selectedCard, List.of(), List.of(), "", false);
         if (details) {
             drawDetail(graphics, width, footerY, snapshot, cpuHistory, memoryHistory,
-                    swapHistory, networkRxHistory, new TimeSeriesBuffer(), gpuHistory, diskIoHistory, selectedCard,
+                    swapHistory, networkRxHistory, new TimeSeriesBuffer(),
+                    RGpuSeries.ofUtilization(gpuHistory), diskIoHistory, selectedCard,
                     TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true, List.of(), 0,
                     new int[0], List.of(), false, -1);
         }
     }
 
     private static void drawOverview(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
+            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            TimeSeriesBuffer gpuHistory, TimeSeriesBuffer diskIoHistory,
+            RGpuSeries gpuSeries, TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard,
-            List<RFilesystemSeries> filesystems, String eventFilter) {
+            List<TimeSeriesBuffer> coreHistories,
+            List<RFilesystemSeries> filesystems, String eventFilter, boolean eventsFocused) {
         cpuHistory = safeHistory(cpuHistory);
         memoryHistory = safeHistory(memoryHistory);
+        swapHistory = safeHistory(swapHistory);
         networkRxHistory = safeHistory(networkRxHistory);
         networkTxHistory = safeHistory(networkTxHistory);
-        gpuHistory = safeHistory(gpuHistory);
+        gpuSeries = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
         diskIoHistory = safeHistory(diskIoHistory);
+        coreHistories = coreHistories == null ? List.of() : coreHistories;
         filesystems = filesystems == null ? List.of() : filesystems;
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
-        int width = size.getColumns();
-        int height = size.getRows();
-        int contentHeight = height - 3;
         List<ROverviewCard> cards = ROverviewCard.cards(snapshot);
         int clampedSelected = Math.max(0, Math.min(selectedCard, cards.size() - 1));
         for (TileRect tile : computeTiles(size, cards.size())) {
             ROverviewCard card = cards.get(tile.cardIndex());
-            drawCollageTile(graphics, tile, card, snapshot, cpuHistory, memoryHistory,
-                    networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, filesystems, error,
-                    tile.cardIndex() == clampedSelected);
+            drawCollageTile(graphics, tile, card, snapshot, cpuHistory, memoryHistory, swapHistory,
+                    networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, coreHistories,
+                    filesystems, error, !eventsFocused && tile.cardIndex() == clampedSelected);
         }
-        if (width >= 120) {
-            int eventsWidth = Math.max(28, Math.min(48, width / 3));
-            drawEvents(graphics, width - eventsWidth, 2, eventsWidth, contentHeight, eventLog, eventFilter);
+        EventsRect eventsRect = computeEventsRect(size);
+        if (eventsRect != null) {
+            drawEvents(graphics, eventsRect.x(), eventsRect.y(), eventsRect.width(), eventsRect.height(),
+                    eventLog, eventFilter, eventsFocused);
         }
     }
 
     /**
      * Draws the overview and a detail overlay using the current interaction state.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard, boolean details,
             TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(), networkRxHistory, gpuHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(), networkRxHistory, gpuHistory,
                 diskIoHistory, eventLog, error, selectedCard, details, range, cursor, perCore,
                 explainer, List.of(), 0, new int[0]);
     }
@@ -261,14 +290,14 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with per-core CPU histories.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
             int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
             int selectedCore, int[] coreCursors) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
                 selectedCard, details, range, cursor, perCore, explainer,
                 coreHistories, selectedCore, coreCursors, List.of(), false);
@@ -277,7 +306,7 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with per-filesystem I/O tiles.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
@@ -285,7 +314,7 @@ public final class DashboardOverviewRenderer {
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
             int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
                 selectedCard, details, range, cursor, perCore, explainer,
                 coreHistories, selectedCore, coreCursors, filesystems,
@@ -295,7 +324,7 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay with support for event log filtering.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
@@ -303,7 +332,7 @@ public final class DashboardOverviewRenderer {
             boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
             int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite, boolean filteringEvents, String eventFilter) {
-        Tdraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
                 selectedCard, details, range, cursor, perCore, explainer,
                 coreHistories, selectedCore, coreCursors, filesystems,
@@ -313,7 +342,7 @@ public final class DashboardOverviewRenderer {
     /**
      * Draws the overview and detail overlay without network history.
      */
-    public static void Tdraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
             TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
@@ -342,26 +371,73 @@ public final class DashboardOverviewRenderer {
             int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
             boolean filesystemWrite, boolean filteringEvents, String eventFilter,
             int selectedFilesystem) {
+        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+                networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, eventLog, error,
+                selectedCard, details, range, cursor, perCore, explainer, coreHistories,
+                selectedCore, coreCursors, filesystems, filesystemWrite, filteringEvents,
+                eventFilter, selectedFilesystem, false, false, 0);
+    }
+
+    /**
+     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay.
+     */
+    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
+            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
+            TimeSeriesBuffer gpuHistory,
+            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
+            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
+            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
+            boolean filesystemWrite, boolean filteringEvents, String eventFilter,
+            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
+            int selectedEventIndex) {
+        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+                networkRxHistory, networkTxHistory, RGpuSeries.ofUtilization(gpuHistory),
+                diskIoHistory, eventLog, error, selectedCard, details, range, cursor,
+                perCore, explainer, coreHistories, selectedCore, coreCursors, filesystems,
+                filesystemWrite, filteringEvents, eventFilter, selectedFilesystem,
+                eventsFocused, eventsOpen, selectedEventIndex);
+    }
+
+    /**
+     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with full GPU series.
+     */
+    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
+            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
+            RGpuSeries gpuSeries,
+            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
+            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
+            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
+            boolean filesystemWrite, boolean filteringEvents, String eventFilter,
+            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
+            int selectedEventIndex) {
         filesystems = filesystems == null ? List.of() : filesystems;
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
+        gpuSeries = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
         int width = size.getColumns();
         int height = size.getRows();
-        graphics.setBackgroundColor(Theme.PAGE);
-        graphics.setForegroundColor(Theme.INK);
+        graphics.setBackgroundColor(Theme.page());
+        graphics.setForegroundColor(Theme.ink());
         graphics.fill(' ');
         if (width < 48 || height < 15) {
             Theme.put(graphics, 1, 1, Math.max(0, width - 2),
-                    "Thyme requires a terminal of at least 48x15.", Theme.WARM);
+                    "Thyme requires a terminal of at least 48x15.", Theme.warm());
             return;
         }
         drawHeader(graphics, width, snapshot);
-        drawFooter(graphics, width, height - 1, filteringEvents, eventFilter);
-        drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory,
-                networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, filesystems, eventFilter);
-        if (details) {
+        drawFooter(graphics, width, height - 1, filteringEvents && !eventsOpen, eventFilter);
+        drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
+                networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, eventLog, error,
+                selectedCard, coreHistories, filesystems, eventFilter, eventsFocused);
+        if (eventsOpen) {
+            EventsOverlayRenderer.draw(graphics, width, height, eventLog, filteringEvents,
+                    eventFilter, selectedEventIndex);
+        } else if (details) {
             drawDetail(graphics, width, height - 1, snapshot, cpuHistory, memoryHistory,
-                    swapHistory, networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, selectedCard,
+                    swapHistory, networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, selectedCard,
                     range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
                     filesystems, filesystemWrite, selectedFilesystem);
         }
@@ -375,7 +451,7 @@ public final class DashboardOverviewRenderer {
             RDashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory,
             TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            TimeSeriesBuffer gpuHistory,
+            RGpuSeries gpuSeries,
             TimeSeriesBuffer diskIoHistory, int selectedCard,
             TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer,
             List<TimeSeriesBuffer> coreHistories, int selectedCore, int[] coreCursors,
@@ -388,6 +464,12 @@ public final class DashboardOverviewRenderer {
                     card.filesystem() ? 0 : selectedFilesystem);
             return;
         }
+        if (card.kind() == ROverviewCard.Kind.GPU) {
+            DashboardTileDetails.drawGpuDetail(graphics, width, height, snapshot, gpuSeries,
+                    range, cursor, explainer, rangeTabs(range), timeLabels(range));
+            return;
+        }
+        TimeSeriesBuffer gpuHistory = gpuSeries == null ? null : gpuSeries.utilization();
         String label = card.detailLabel();
         OverlayRect rect = computeOverlayRect(width, height);
         boolean fullWidth = width < 100;
@@ -395,7 +477,7 @@ public final class DashboardOverviewRenderer {
         int overlayHeight = rect.height();
         int x = rect.x();
         int y = rect.y();
-        graphics.setBackgroundColor(Theme.SURFACE);
+        graphics.setBackgroundColor(Theme.surface());
         // Full-width overlays clear the whole area below the header to avoid
         // overview residue (panel borders) showing outside the overlay rect.
         int fillHeight = fullWidth ? height - y : overlayHeight;
@@ -411,7 +493,7 @@ public final class DashboardOverviewRenderer {
                 rangeTabs(range) + (selectedCard == 0
                 ? "       CPU: " + (perCore ? "Total  [Per-core]" : "[Total]  Per-core") + "  (Tab)"
                 : ""),
-                Theme.INK_SECONDARY);
+                Theme.inkSecondary());
         if (perCore && card.kind() == ROverviewCard.Kind.CPU) {
             int chartY = y + 4;
             boolean compact = overlayHeight < 20;
@@ -422,7 +504,7 @@ public final class DashboardOverviewRenderer {
             if (coverage != null) {
                 Theme.put(graphics, innerX, y + 3, innerW,
                         rangeTabs(range) + "  " + coverage + "  "
-                        + (perCore ? "CPU: Total  [Per-core]  (Tab)" : ""), Theme.INK_SECONDARY);
+                        + (perCore ? "CPU: Total  [Per-core]  (Tab)" : ""), Theme.inkSecondary());
             }
             drawPerCoreGrid(graphics, innerX, chartY, innerW, gridHeight,
                     coreHistories, range, selectedCore, coreCursors);
@@ -430,7 +512,7 @@ public final class DashboardOverviewRenderer {
             if (!compact && explainer && detailY < y + overlayHeight - 2) {
                 Panel.draw(graphics, innerX, detailY, innerW, 3, "What is CPU?");
                 Theme.put(graphics, innerX + 1, detailY + 1, innerW - 2,
-                        explanation(0), Theme.INK_SECONDARY);
+                        explanation(0), Theme.inkSecondary());
                 detailY += 4;
             }
             if (!compact) {
@@ -440,7 +522,7 @@ public final class DashboardOverviewRenderer {
                     footerHint(innerW,
                             "↑↓ core   ←/→ drill-in   h/l cursor   [ ] range   Tab total/per-core   Esc close",
                             "↑↓ core  ←/→ drill  [ ]  Tab  Esc"),
-                    Theme.INK_MUTED);
+                    Theme.inkMuted());
             return;
         }
         boolean compact = overlayHeight < 20;
@@ -462,24 +544,25 @@ public final class DashboardOverviewRenderer {
                 : axisMaximum(selectedCard, samples, overlayWidth - 2);
         int noteY = chartY + chartHeight;
         if (history == null) {
-            Theme.put(graphics, innerX, chartY, innerW, "history unavailable for this metric", Theme.INK_MUTED);
+            Theme.put(graphics, innerX, chartY, innerW, "history unavailable for this metric", Theme.inkMuted());
         } else {
             String coverage = history.coverageNote(range);
             if (selectedCard == 1) {
                 LineChart.drawMulti(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
                         chartUnit(selectedCard), List.of(
-                        new LineChart.Series("used", samples, Theme.MEMORY_SERIES, false),
-                        new LineChart.Series("swap", swapSamples, Theme.SWAP_SERIES, true)),
+                        new LineChart.Series("used", samples, Theme.memorySeries(), false),
+                        new LineChart.Series("swap", swapSamples, Theme.swapSeries(), true)),
                         max, cursor, compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
             } else if (network) {
                 LineChart.drawMulti(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
                         chartUnit(selectedCard), List.of(
-                        new LineChart.Series("down", samples, Theme.NET_RX_SERIES, false),
-                        new LineChart.Series("up", txSamples, Theme.NET_TX_SERIES, true)),
+                        new LineChart.Series("down", samples, Theme.netRxSeries(), false),
+                        new LineChart.Series("up", txSamples, Theme.netTxSeries(), true)),
                         max, cursor, compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
             } else {
                 LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
-                        chartUnit(selectedCard), samples, max, seriesColor(selectedCard), cursor,
+                        chartUnit(selectedCard), samples, max, seriesColor(selectedCard),
+                        gradientFor(selectedCard), cursor,
                         compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
             }
             if (!compact) {
@@ -497,14 +580,14 @@ public final class DashboardOverviewRenderer {
                         && !Double.isNaN(swapSamples[cursor])) {
                     readout = readout + "   swap " + formatMetric(swapSamples[cursor], 1);
                 }
-                Theme.put(graphics, innerX, noteY, innerW, readout, Theme.ACCENT);
+                Theme.put(graphics, innerX, noteY, innerW, readout, Theme.accent());
                 noteY++;
             }
         }
         int detailY = noteY;
         if (explainer && detailY < y + overlayHeight - 2) {
             Panel.draw(graphics, innerX, detailY, innerW, 3, "What is " + label + "?");
-            Theme.put(graphics, innerX + 1, detailY + 1, innerW - 2, explanation(selectedCard), Theme.INK_SECONDARY);
+            Theme.put(graphics, innerX + 1, detailY + 1, innerW - 2, explanation(selectedCard), Theme.inkSecondary());
             detailY += 4;
         }
         drawDetailSummary(graphics, snapshot, selectedCard, innerX, detailY, innerW, perCore, selectedCore);
@@ -512,7 +595,7 @@ public final class DashboardOverviewRenderer {
                 footerHint(innerW,
                         "←/→ drill-in   h/l cursor   [ ] range   e explain   Esc close",
                         "←/→ drill  h/l cur  [ ] range  e  Esc"),
-                Theme.INK_MUTED);
+                Theme.inkMuted());
     }
 
     /**
@@ -553,27 +636,65 @@ public final class DashboardOverviewRenderer {
             Theme.put(graphics, x, y, width,
                     "Down  " + current(history, range, selectedCard) + "   Up  "
                     + current(networkTxHistory, range, selectedCard) + "   Peak  "
-                    + networkPeak(history, networkTxHistory, range), Theme.INK);
+                    + networkPeak(history, networkTxHistory, range), Theme.ink());
             return;
         }
         String current = current(history, range, selectedCard);
         String average = aggregate(history, selectedCard, range, false);
         String peak = aggregate(history, selectedCard, range, true);
+        if (card.kind() == ROverviewCard.Kind.GPU) {
+            RGpuSnapshot gpu = firstGpu(snapshot == null ? null : snapshot.gpu());
+            StringBuilder bar = new StringBuilder("Current  ").append(current)
+                    .append("   Average  ").append(average)
+                    .append("   Peak  ").append(peak);
+            if (gpu != null) {
+                if (gpu.graphicsClockMhz() != null) {
+                    bar.append("   Core  ").append(gpu.graphicsClockMhz()).append(" MHz");
+                }
+                if (gpu.memoryClockMhz() != null) {
+                    bar.append("   Mem  ").append(gpu.memoryClockMhz()).append(" MHz");
+                }
+                if (gpu.temperatureCelsius() != null) {
+                    bar.append("   Temp  ").append(temperature(gpu.temperatureCelsius()));
+                }
+                if (gpu.powerWatts() != null) {
+                    bar.append("   Power  ")
+                            .append(DashboardTileDetails.formatPowerPair(gpu.powerWatts(), gpu.powerLimitWatts()));
+                }
+            }
+            Theme.put(graphics, x, y, width, bar.toString(), Theme.ink());
+            return;
+        }
         if (card.kind() != ROverviewCard.Kind.CPU) {
             Theme.put(graphics, x, y, width,
                     "Current  " + current + "   Average  " + average + "   Peak  " + peak,
-                    Theme.INK);
+                    Theme.ink());
             return;
         }
-        Double celsius = snapshot == null || snapshot.cpu() == null
-                ? null : snapshot.cpu().temperatureCelsius();
+        RCpuSnapshot cpu = snapshot == null ? null : snapshot.cpu();
+        Double celsius = cpu == null ? null : cpu.temperatureCelsius();
         String base = width >= 58
                 ? "Current  " + current + "   Average  " + average + "   Peak  " + peak + "   Temp  "
                 : "Cur " + current + "  Avg " + average + "  Peak " + peak + "  ";
-        Theme.put(graphics, x, y, width, base, Theme.INK);
-        if (base.length() < width) {
-            Theme.put(graphics, x + base.length(), y, width - base.length(),
-                    temperature(celsius), Theme.temperatureColor(celsius), true);
+        Theme.put(graphics, x, y, width, base, Theme.ink());
+        int col = x + base.length();
+        if (col < x + width) {
+            String tempText = temperature(celsius);
+            Theme.put(graphics, col, y, x + width - col, tempText, Theme.temperatureColor(celsius), true);
+            col += tempText.length();
+        }
+        if (cpu != null && col < x + width) {
+            String freq = DashboardTileDetails.formatFrequencyHz(cpu.highestFrequencyHz());
+            StringBuilder extra = new StringBuilder();
+            if (freq != null) {
+                extra.append("   Freq  ").append(freq);
+            }
+            if (cpu.packagePowerWatts() != null) {
+                extra.append("   Power  ").append(DashboardTileDetails.formatWatts(cpu.packagePowerWatts()));
+            }
+            if (!extra.isEmpty()) {
+                Theme.put(graphics, col, y, x + width - col, extra.toString(), Theme.inkSecondary());
+            }
         }
     }
 
@@ -616,7 +737,7 @@ public final class DashboardOverviewRenderer {
         int overlayHeight = rect.height();
         int x = rect.x();
         int y = rect.y();
-        graphics.setBackgroundColor(Theme.SURFACE);
+        graphics.setBackgroundColor(Theme.surface());
         // Full-width overlays clear the whole area below the header to avoid
         // overview residue (panel borders) showing outside the overlay rect.
         int fillHeight = fullWidth ? height - y : overlayHeight;
@@ -627,9 +748,9 @@ public final class DashboardOverviewRenderer {
             Panel.draw(graphics, x, y, overlayWidth, overlayHeight,
                     heading + "  ·  " + card.detailLabel() + "  ·  Esc close");
             Theme.put(graphics, innerX, y + 2, innerW,
-                    "Filesystem " + card.detailLabel() + " is no longer available", Theme.INK_MUTED);
+                    "Filesystem " + card.detailLabel() + " is no longer available", Theme.inkMuted());
             Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
-                    "Esc close", Theme.INK_MUTED);
+                    "Esc close", Theme.inkMuted());
             return;
         }
         int fsIndex = resolveFilesystemIndex(filesystems, card.mountPoint(), selectedFilesystem);
@@ -642,7 +763,7 @@ public final class DashboardOverviewRenderer {
         Theme.put(graphics, innerX, y + 2, innerW,
                 "Read " + mibRate(mib(filesystem.readBytesPerSecond()))
                 + "   Write " + mibRate(mib(filesystem.writeBytesPerSecond()))
-                + "   Active " + activeText(filesystem.utilizationPercent()), Theme.INK);
+                + "   Active " + activeText(filesystem.utilizationPercent()), Theme.ink());
         TimeSeriesBuffer history = write ? filesystem.writeHistory() : filesystem.readHistory();
         String coverage = history.coverageNote(range);
         boolean compact = overlayHeight < 20;
@@ -652,18 +773,19 @@ public final class DashboardOverviewRenderer {
         String controls = multiFs
                 ? appendFilesystemSelector(baseControls, filesystems, fsIndex, innerW)
                 : baseControls;
-        Theme.put(graphics, innerX, y + 3, innerW, controls, Theme.INK_SECONDARY);
+        Theme.put(graphics, innerX, y + 3, innerW, controls, Theme.inkSecondary());
         int chartY = y + 4;
         int chartHeight = compact
                 ? Math.max(3, overlayHeight - 5)
                 : Math.max(4, overlayHeight - (explainer ? 13 : 10));
         double[] samples = history.samples(range);
         String series = write ? "write" : "read";
-        TextColor seriesColor = write ? Theme.SWAP_SERIES : Theme.IO_SERIES;
+        TextColor seriesColor = write ? Theme.swapSeries() : Theme.ioSeries();
         LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
                 filesystem.mountPoint() + " · " + series, "M/s", samples,
                 adaptiveMaximum(samples, overlayWidth - 2, 0.1, 0),
-                seriesColor, cursor, null, timeLabels(range), Theme.BRAILLE);
+                seriesColor, write ? null : Theme.ioGradient(), cursor, null,
+                timeLabels(range), Theme.BRAILLE);
         int noteY = chartY + chartHeight;
         if (!compact) {
             drawLegend(graphics, innerX, noteY, innerW, "● " + series, coverage);
@@ -673,18 +795,18 @@ public final class DashboardOverviewRenderer {
         if (cursor >= 0 && cursor < samples.length) {
             String readout = "▸ " + filesystem.mountPoint()
                     + "  " + series + " " + mibRate(mibAt(samples, cursor));
-            Theme.put(graphics, innerX, detailY, innerW, readout, Theme.ACCENT);
+            Theme.put(graphics, innerX, detailY, innerW, readout, Theme.accent());
             detailY++;
         }
         if (!compact && explainer && detailY < y + overlayHeight - 2) {
             Panel.draw(graphics, innerX, detailY, innerW, 3, "What is Disk I/O?");
             Theme.put(graphics, innerX + 1, detailY + 1, innerW - 2,
-                    explanation(4), Theme.INK_SECONDARY);
+                    explanation(4), Theme.inkSecondary());
             detailY += 4;
         }
         if (!compact && detailY < y + overlayHeight - 1) {
             Theme.put(graphics, innerX, detailY, innerW,
-                    filesystemSummary(filesystem), Theme.INK_SECONDARY);
+                    filesystemSummary(filesystem), Theme.inkSecondary());
         }
         Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
                 multiFs
@@ -694,7 +816,7 @@ public final class DashboardOverviewRenderer {
                         : footerHint(innerW,
                                 "←/→ drill-in   Tab read/write   h/l cursor   [ ] range   e explain   Esc close",
                                 "←/→ drill  Tab I/O  h/l cur  Esc"),
-                Theme.INK_MUTED);
+                Theme.inkMuted());
     }
 
     private static int resolveFilesystemIndex(List<RFilesystemSeries> filesystems,
@@ -827,31 +949,52 @@ public final class DashboardOverviewRenderer {
                 snapshot == null || snapshot.cpu() == null ? "CPU data unavailable"
                 : (perCore ? "Per-core selector active" : "Total CPU selected")
                 + "  cores " + snapshot.cpu().logicalProcessors()
-                + (perCore ? "  active core " + selectedCore : "");
+                + (perCore ? "  active core " + selectedCore : "")
+                + (snapshot.cpu().loadAverage() != null
+                        ? "  load " + DashboardTileDetails.formatLoadAverage(snapshot.cpu().loadAverage())
+                        : "");
             case 1 ->
                 snapshot == null || snapshot.memory() == null ? "Memory data unavailable"
                 : "used " + gib(snapshot.memory().usedBytes()) + " / " + gib(snapshot.memory().totalBytes()) + " GiB"
+                + "  avail " + gib(snapshot.memory().availableBytes()) + " GiB"
                 + "  swap " + gib(snapshot.memory().swapUsedBytes()) + " / " + gib(snapshot.memory().swapTotalBytes());
             case 2 ->
                 snapshot == null || snapshot.network() == null ? "Network data unavailable"
                 : networkSummary(snapshot.network());
             case 3 ->
-                snapshot == null || snapshot.gpu() == null ? "GPU data unavailable"
-                : "devices " + snapshot.gpu().devices().size();
+                gpuDetailSummary(snapshot == null ? null : snapshot.gpu());
             case 4 ->
                 snapshot == null || snapshot.disk() == null ? "Disk data unavailable"
                 : "devices " + snapshot.disk().devices().size() + "  filesystems " + snapshot.disk().filesystems().size();
             default ->
                 "Metric data unavailable";
         };
-        Theme.put(graphics, x, y, width, text, Theme.INK_SECONDARY);
+        Theme.put(graphics, x, y, width, text, Theme.inkSecondary());
+    }
+
+    private static String gpuDetailSummary(RGpuReading reading) {
+        if (reading == null) {
+            return "GPU data unavailable";
+        }
+        RGpuSnapshot gpu = firstGpu(reading);
+        if (gpu == null) {
+            return "devices 0";
+        }
+        return gpu.name()
+                + "  VRAM " + DashboardTileDetails.formatVramUsed(gpu)
+                + " / " + DashboardTileDetails.formatBytesBinary(gpu.memoryTotalBytes())
+                + "  Util " + percent(gpu.memoryUtilizationPercent())
+                + "  ENC " + percent(gpu.encoderUtilizationPercent())
+                + "  DEC " + percent(gpu.decoderUtilizationPercent())
+                + "  TX " + DashboardTileDetails.formatByteRate(gpu.pcieTxBytesPerSecond())
+                + "  RX " + DashboardTileDetails.formatByteRate(gpu.pcieRxBytesPerSecond());
     }
 
     private static void drawPerCoreGrid(TextGraphics graphics, int x, int y, int width, int height,
             List<TimeSeriesBuffer> histories, TimeSeriesBuffer.Range range,
             int selectedCore, int[] cursors) {
         if (histories.isEmpty()) {
-            Theme.put(graphics, x, y, width, "per-core history unavailable", Theme.INK_MUTED);
+            Theme.put(graphics, x, y, width, "per-core history unavailable", Theme.inkMuted());
             return;
         }
         int columns = width >= 160 ? 4 : width >= 80 ? 2 : 1;
@@ -860,9 +1003,9 @@ public final class DashboardOverviewRenderer {
         if (height < rows * 3) {
             for (int index = 0; index < histories.size() && index < height; index++) {
                 String title = "C" + index + (index == selectedCore ? "*" : " ");
-                Theme.put(graphics, x, y + index, 3, title, Theme.INK_SECONDARY);
+                Theme.put(graphics, x, y + index, 3, title, Theme.inkSecondary());
                 Sparkline.draw(graphics, x + 3, y + index, Math.max(1, width - 3),
-                        histories.get(index).samples(range), Theme.CPU_SERIES, false);
+                        histories.get(index).samples(range), Theme.cpuSeries(), false);
             }
             return;
         }
@@ -880,26 +1023,27 @@ public final class DashboardOverviewRenderer {
             String title = "Core " + index + (index == selectedCore ? " *" : "");
             if (actualHeight >= 6) {
                 LineChart.draw(graphics, cellX, cellY, actualWidth, actualHeight, title, "%",
-                        samples, axisMaximum(0, samples, actualWidth), Theme.CPU_SERIES, cursor,
+                        samples, axisMaximum(0, samples, actualWidth), Theme.cpuSeries(),
+                        Theme.cpuGradient(), cursor,
                         null, timeLabels(range), Theme.BRAILLE);
                 if (cursor >= 0 && cursor < samples.length && !Double.isNaN(samples[cursor])) {
                     String readout = "▸ cursor " + formatMetric(samples[cursor], 0);
                     int titleLen = title.length();
                     int avail = actualWidth - titleLen - 1;
                     if (avail >= readout.length()) {
-                        Theme.put(graphics, cellX + titleLen + 1, cellY, avail, readout, Theme.ACCENT, true);
+                        Theme.put(graphics, cellX + titleLen + 1, cellY, avail, readout, Theme.accent(), true);
                     }
                 }
             } else {
                 Panel.draw(graphics, cellX, cellY, actualWidth, actualHeight, title);
                 Sparkline.draw(graphics, cellX + 1, cellY + 1, actualWidth - 2,
-                        samples, Theme.CPU_SERIES, false);
+                        samples, Theme.cpuSeries(), false);
                 if (cursor >= 0 && cursor < samples.length && !Double.isNaN(samples[cursor])) {
                     String readout = "▸ cursor " + formatMetric(samples[cursor], 0);
                     int titleLen = title.length() + 2; // Panel has borders
                     int avail = actualWidth - titleLen - 2;
                     if (avail >= readout.length()) {
-                        Theme.put(graphics, cellX + titleLen, cellY, avail, readout, Theme.ACCENT, true);
+                        Theme.put(graphics, cellX + titleLen, cellY, avail, readout, Theme.accent(), true);
                     }
                 }
             }
@@ -911,12 +1055,12 @@ public final class DashboardOverviewRenderer {
      */
     private static void drawLegend(TextGraphics graphics, int x, int y, int width,
             String legend, String note) {
-        Theme.put(graphics, x, y, width, legend, Theme.INK_SECONDARY);
+        Theme.put(graphics, x, y, width, legend, Theme.inkSecondary());
         if (note == null) {
             return;
         }
         int noteX = Math.max(x + legend.length() + 2, x + width - note.length());
-        Theme.put(graphics, noteX, y, Math.max(0, x + width - noteX), note, Theme.INK_MUTED);
+        Theme.put(graphics, noteX, y, Math.max(0, x + width - noteX), note, Theme.inkMuted());
     }
 
     /**
@@ -1048,10 +1192,20 @@ public final class DashboardOverviewRenderer {
                 : status + "  " + uptime + "  LIVE " + clock;
         int rightX = Math.max(1, width - right.length() - 1);
         Theme.put(graphics, 1, 0, Math.max(0, rightX - 2),
-                "THYME  " + hostname, Theme.INK, true);
-        Theme.put(graphics, rightX, 0, Math.max(0, width - rightX - 1), right,
-                snapshot == null ? Theme.WARM : healthColor(snapshot));
-        graphics.setForegroundColor(Theme.HAIRLINE);
+                "THYME", Theme.accent(), true);
+        Theme.put(graphics, 8, 0, Math.max(0, rightX - 10), hostname, Theme.ink());
+        TextColor dot = snapshot == null ? Theme.warm() : healthColor(snapshot);
+        Theme.put(graphics, rightX, 0, 1, status, dot);
+        Theme.put(graphics, rightX + 1, 0, Math.max(0, width - rightX - 2), right.substring(1),
+                Theme.inkMuted());
+        if (width >= 110) {
+            String label = "· " + Theme.preset().label();
+            int lx = rightX - label.length() - 2;
+            if (lx > 10 + hostname.length()) {
+                Theme.put(graphics, lx, 0, label.length(), label, Theme.inkMuted());
+            }
+        }
+        graphics.setForegroundColor(Theme.hairline());
         graphics.drawLine(0, 1, width - 1, 1, Theme.H);
     }
 
@@ -1072,7 +1226,7 @@ public final class DashboardOverviewRenderer {
     }
 
     private static void drawFooter(TextGraphics graphics, int width, int y, boolean filteringEvents, String eventFilter) {
-        graphics.setForegroundColor(Theme.HAIRLINE);
+        graphics.setForegroundColor(Theme.hairline());
         graphics.drawLine(0, y, width - 1, y, Theme.H);
         Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 0);
 
@@ -1083,12 +1237,12 @@ public final class DashboardOverviewRenderer {
             hints = "Events: " + eventFilter + " (/ edit · Esc clear)   ←↑↓→ select  Click/Enter detail";
         } else {
             hints = footerHint(Math.max(0, width - 26),
-                    "←↑↓→ select  Click/Enter detail  / filter events  ? help  q quit",
-                    "←↑↓→ select  Enter detail  ? help  q quit");
+                    "←↑↓→ select  Click/Enter detail  e events  t theme  / filter  ? help  q quit",
+                    "←↑↓→ select  Enter detail  e events  ? help  q quit");
         }
         int hintsX = Math.max(1, width - hints.length() - 1);
         if (hintsX > 25) {
-            TextColor hintColor = filteringEvents ? Theme.ACCENT : Theme.INK_MUTED;
+            TextColor hintColor = filteringEvents ? Theme.accent() : Theme.inkMuted();
             Theme.put(graphics, hintsX, y, hints.length(), hints, hintColor);
         }
     }
@@ -1117,10 +1271,28 @@ public final class DashboardOverviewRenderer {
 
     private static void drawCollageTile(TextGraphics graphics, TileRect tile, ROverviewCard card,
             RDashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
+            TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, List<RFilesystemSeries> filesystems,
+            RGpuSeries gpuSeries,
+            TimeSeriesBuffer diskIoHistory, List<TimeSeriesBuffer> coreHistories,
+            List<RFilesystemSeries> filesystems,
             String error, boolean selected) {
+        String[] labels = timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
+        if (card.kind() == ROverviewCard.Kind.CPU) {
+            DashboardTileDetails.drawCpuTile(graphics, tile, snapshot, cpuHistory, coreHistories,
+                    error, selected, labels);
+            return;
+        }
+        if (card.kind() == ROverviewCard.Kind.RAM) {
+            DashboardTileDetails.drawRamTile(graphics, tile, snapshot, memoryHistory, swapHistory,
+                    error, selected, labels);
+            return;
+        }
+        if (card.kind() == ROverviewCard.Kind.GPU) {
+            DashboardTileDetails.drawGpuTile(graphics, tile, snapshot, gpuSeries,
+                    error, selected, labels);
+            return;
+        }
         if (card.moreFilesystems()) {
             drawMoreFilesystemsTile(graphics, tile, card, snapshot, selected);
             return;
@@ -1129,14 +1301,14 @@ public final class DashboardOverviewRenderer {
         int y = tile.y();
         int width = tile.width();
         int height = tile.height();
-        graphics.setBackgroundColor(Theme.PAGE);
-        Panel.draw(graphics, x, y, width, height, null, selected ? Theme.ACCENT : Theme.HAIRLINE);
+        graphics.setBackgroundColor(Theme.page());
+        Panel.draw(graphics, x, y, width, height, null, selected ? Theme.accent() : Theme.hairline());
         int ix = Panel.interiorX(x);
         int iy = Panel.interiorY(y);
         int iw = Panel.interiorW(width);
         int ih = Panel.interiorH(height);
         TileSpec spec = buildTileSpec(card, snapshot, cpuHistory, memoryHistory,
-                networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, filesystems,
+                networkRxHistory, networkTxHistory, gpuSeries.utilization(), diskIoHistory, filesystems,
                 error, iw, ih);
         drawTileTitle(graphics, x, y, width, spec.label(), spec.valueText(), spec.valueColor(),
                 spec.secondaryValueText(), spec.secondaryValueColor(), selected);
@@ -1144,11 +1316,11 @@ public final class DashboardOverviewRenderer {
             return;
         }
         if (spec.tileError() != null) {
-            Theme.put(graphics, ix, iy, iw, spec.tileError(), Theme.CRITICAL);
+            Theme.put(graphics, ix, iy, iw, spec.tileError(), Theme.critical());
             return;
         }
         if (!hasFiniteSample(spec.samples()) && !hasFiniteSample(spec.secondarySamples())) {
-            Theme.put(graphics, ix, iy + ih / 2, iw, spec.emptyMessage(), Theme.INK_MUTED);
+            Theme.put(graphics, ix, iy + ih / 2, iw, spec.emptyMessage(), Theme.inkMuted());
             return;
         }
         if (spec.secondarySamples() != null) {
@@ -1161,8 +1333,29 @@ public final class DashboardOverviewRenderer {
             return;
         }
         LineChart.drawCompact(graphics, ix, iy, iw, ih, spec.unit(), spec.samples(),
-                spec.maxValue(), spec.seriesColor(),
+                spec.maxValue(), spec.seriesColor(), gradientForColor(spec.seriesColor()),
                 timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), Theme.BRAILLE);
+    }
+
+    private static Theme.Gradient gradientFor(int selectedCard) {
+        return switch (selectedCard) {
+            case 0 -> Theme.cpuGradient();
+            case 1 -> Theme.memoryGradient();
+            case 2 -> Theme.netRxGradient();
+            case 3 -> Theme.gpuGradient();
+            case 4 -> Theme.ioGradient();
+            default -> null;
+        };
+    }
+
+    private static Theme.Gradient gradientForColor(TextColor color) {
+        if (color.equals(Theme.netRxSeries())) {
+            return Theme.netRxGradient();
+        }
+        if (color.equals(Theme.ioSeries())) {
+            return Theme.ioGradient();
+        }
+        return null;
     }
 
     private static TileSpec buildTileSpec(ROverviewCard card, RDashboardSnapshot snapshot,
@@ -1181,7 +1374,7 @@ public final class DashboardOverviewRenderer {
                 double[] samples = cpuHistory.samples(range);
                 Double celsius = cpu == null ? null : cpu.temperatureCelsius();
                 yield new TileSpec("CPU", percent(usage), Theme.utilizationColor(usage),
-                        "%", Theme.CPU_SERIES, samples,
+                        "%", Theme.cpuSeries(), samples,
                         100.0,
                         tileError(snapshot, error, "CPU", cpu == null, true), waiting,
                         temperature(celsius), Theme.temperatureColor(celsius), null, null);
@@ -1191,7 +1384,7 @@ public final class DashboardOverviewRenderer {
                 Double used = memory == null ? null : ratio(memory.usedBytes(), memory.totalBytes());
                 double[] samples = memoryHistory.samples(range);
                 yield new TileSpec("RAM", percent(used), Theme.utilizationColor(used),
-                        "%", Theme.MEMORY_SERIES, samples,
+                        "%", Theme.memorySeries(), samples,
                         100.0,
                         tileError(snapshot, error, "RAM", memory == null, false), waiting);
             }
@@ -1206,11 +1399,11 @@ public final class DashboardOverviewRenderer {
                 boolean none = rx == null && tx == null;
                 yield new TileSpec("Network",
                         none ? "n/a" : "↓" + mibRate(rx),
-                        none ? Theme.INK_MUTED : Theme.NET_RX_SERIES,
-                        "M/s", Theme.NET_RX_SERIES, rxSamples, max,
+                        none ? Theme.inkMuted() : Theme.netRxSeries(),
+                        "M/s", Theme.netRxSeries(), rxSamples, max,
                         tileError(snapshot, error, "Network", net == null, false), waiting,
-                        none ? null : "↑" + mibRate(tx), Theme.NET_TX_SERIES,
-                        txSamples, Theme.NET_TX_SERIES);
+                        none ? null : "↑" + mibRate(tx), Theme.netTxSeries(),
+                        txSamples, Theme.netTxSeries());
             }
             case GPU -> {
                 RGpuReading reading = snapshot == null ? null : snapshot.gpu();
@@ -1221,7 +1414,7 @@ public final class DashboardOverviewRenderer {
                         ? (interiorWidth >= 16 ? "no GPU detected" : "no GPU")
                         : waiting;
                 yield new TileSpec("GPU", percent(util), Theme.utilizationColor(util),
-                        "%", Theme.GPU_SERIES, samples,
+                        "%", Theme.gpuSeries(), samples,
                         100.0,
                         tileError(snapshot, error, "GPU", reading == null || reading.devices().isEmpty(), false),
                         empty);
@@ -1233,15 +1426,15 @@ public final class DashboardOverviewRenderer {
                 String empty = snapshot != null && snapshot.disk() != null ? "no I/O data" : waiting;
                 yield new TileSpec("Disk " + card.mountPoint(),
                         combined == null ? "n/a" : mibRate(combined),
-                        combined == null ? Theme.INK_MUTED : Theme.INK,
-                        "M/s", Theme.IO_SERIES, samples,
+                        combined == null ? Theme.inkMuted() : Theme.ink(),
+                        "M/s", Theme.ioSeries(), samples,
                         adaptiveMaximumOver(samples, capacity, 0.1, 0),
                         tileError(snapshot, error, "Disks",
                                 fs == null && (snapshot == null || snapshot.disk() == null), false),
                         empty);
             }
             case MORE_FILESYSTEMS ->
-                new TileSpec(card.label(), "", Theme.INK_MUTED, "M/s", Theme.IO_SERIES,
+                new TileSpec(card.label(), "", Theme.inkMuted(), "M/s", Theme.ioSeries(),
                         new double[0], 0.1, null, "");
             case DISK_TOTAL -> {
                 Double total = totalFilesystemIo(snapshot == null ? null : snapshot.disk());
@@ -1249,8 +1442,8 @@ public final class DashboardOverviewRenderer {
                 String empty = snapshot != null && snapshot.disk() != null ? "no I/O data" : waiting;
                 yield new TileSpec("Disk I/O",
                         total == null ? "n/a" : rate(total),
-                        total == null ? Theme.INK_MUTED : Theme.INK,
-                        "M/s", Theme.IO_SERIES, samples,
+                        total == null ? Theme.inkMuted() : Theme.ink(),
+                        "M/s", Theme.ioSeries(), samples,
                         adaptiveMaximumOver(samples, capacity, 0.1, 0),
                         tileError(snapshot, error, "Disks",
                                 snapshot == null || snapshot.disk() == null, false),
@@ -1282,7 +1475,7 @@ public final class DashboardOverviewRenderer {
         if (fixed + 3 > budget) {
             String compact = Theme.clipToWidth(prefix + label + sep + valueText + arrow + trailing, budget);
             Theme.put(graphics, x + 2, y, budget, compact,
-                    selected ? Theme.ACCENT : Theme.INK_SECONDARY, true);
+                    selected ? Theme.accent() : Theme.inkSecondary(), true);
             return;
         }
         String fittedLabel = fixed + label.length() <= budget
@@ -1290,19 +1483,19 @@ public final class DashboardOverviewRenderer {
                 : Theme.clipToWidth(label, budget - fixed);
         int col = x + 2;
         Theme.put(graphics, col, y, prefix.length(), prefix,
-                selected ? Theme.ACCENT : Theme.INK_SECONDARY, true);
+                selected ? Theme.accent() : Theme.inkSecondary(), true);
         col += prefix.length();
         Theme.put(graphics, col, y, fittedLabel.length(), fittedLabel,
-                selected ? Theme.ACCENT : Theme.INK_SECONDARY, true);
+                selected ? Theme.accent() : Theme.inkSecondary(), true);
         col += fittedLabel.length();
-        Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
+        Theme.put(graphics, col, y, sep.length(), sep, Theme.inkMuted());
         col += sep.length();
         Theme.put(graphics, col, y, valueText.length(), valueText, valueColor, true);
         col += valueText.length();
         Theme.put(graphics, col, y, arrow.length(), arrow,
-                selected ? Theme.ACCENT : Theme.INK_MUTED, selected);
+                selected ? Theme.accent() : Theme.inkMuted(), selected);
         col += arrow.length();
-        Theme.put(graphics, col, y, trailing.length(), trailing, Theme.INK_MUTED);
+        Theme.put(graphics, col, y, trailing.length(), trailing, Theme.inkMuted());
     }
 
     private static void drawTileTitle(TextGraphics graphics, int x, int y, int width,
@@ -1319,7 +1512,7 @@ public final class DashboardOverviewRenderer {
         String prefix = selected ? " ▸ " : " ";
         String arrow = " ›";
         String trailing = " ";
-        TextColor labelColor = selected ? Theme.ACCENT : Theme.INK_SECONDARY;
+        TextColor labelColor = selected ? Theme.accent() : Theme.inkSecondary();
         int baseLength = prefix.length() + label.length() + valueText.length()
                 + secondaryText.length() + arrow.length() + trailing.length();
         if (baseLength + 2 > budget) {
@@ -1333,16 +1526,16 @@ public final class DashboardOverviewRenderer {
         col += prefix.length();
         Theme.put(graphics, col, y, label.length(), label, labelColor, true);
         col += label.length();
-        Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
+        Theme.put(graphics, col, y, sep.length(), sep, Theme.inkMuted());
         col += sep.length();
         Theme.put(graphics, col, y, valueText.length(), valueText, valueColor, true);
         col += valueText.length();
-        Theme.put(graphics, col, y, sep.length(), sep, Theme.INK_MUTED);
+        Theme.put(graphics, col, y, sep.length(), sep, Theme.inkMuted());
         col += sep.length();
         Theme.put(graphics, col, y, secondaryText.length(), secondaryText, secondaryColor, true);
         col += secondaryText.length();
         Theme.put(graphics, col, y, arrow.length(), arrow,
-                selected ? Theme.ACCENT : Theme.INK_MUTED, selected);
+                selected ? Theme.accent() : Theme.inkMuted(), selected);
     }
 
     private static void drawMoreFilesystemsTile(TextGraphics graphics, TileRect tile,
@@ -1351,8 +1544,8 @@ public final class DashboardOverviewRenderer {
         int y = tile.y();
         int width = tile.width();
         int height = tile.height();
-        graphics.setBackgroundColor(Theme.PAGE);
-        Panel.draw(graphics, x, y, width, height, null, selected ? Theme.ACCENT : Theme.HAIRLINE);
+        graphics.setBackgroundColor(Theme.page());
+        Panel.draw(graphics, x, y, width, height, null, selected ? Theme.accent() : Theme.hairline());
         int budget = width - 4;
         if (budget > 0) {
             String title = (selected ? " ▸ " : " ") + card.label() + " › ";
@@ -1360,7 +1553,7 @@ public final class DashboardOverviewRenderer {
                 title = (selected ? "▸" : "") + "+" + card.overflowCount() + "›";
             }
             Theme.put(graphics, x + 2, y, budget, Theme.clipToWidth(title, budget),
-                    selected ? Theme.ACCENT : Theme.INK_SECONDARY, true);
+                    selected ? Theme.accent() : Theme.inkSecondary(), true);
         }
         int ix = Panel.interiorX(x);
         int iy = Panel.interiorY(y);
@@ -1372,7 +1565,7 @@ public final class DashboardOverviewRenderer {
         List<RDiskSnapshot.Filesystem> overflow = ROverviewCard.overflowFilesystems(snapshot);
         for (int index = 0; index < overflow.size() && index < ih; index++) {
             Theme.put(graphics, ix, iy + index, iw, overflow.get(index).mountPoint(),
-                    Theme.INK_SECONDARY);
+                    Theme.inkSecondary());
         }
     }
 
@@ -1398,19 +1591,59 @@ public final class DashboardOverviewRenderer {
     }
 
     private static void drawEvents(TextGraphics graphics, int x, int y, int width, int height,
-            EventLogBuffer eventLog, String eventFilter) {
-        List<EventLog.Entry> entries = new ArrayList<>();
-        String q = (eventFilter == null || eventFilter.isBlank()) ? null : eventFilter.toLowerCase(Locale.ROOT);
-        for (EventLogBuffer.Event event : eventLog.snapshot()) {
-            if (q == null || event.message().toLowerCase(Locale.ROOT).contains(q)
-                    || event.severity().name().toLowerCase(Locale.ROOT).contains(q)) {
-                entries.add(new EventLog.Entry(CLOCK.format(event.time()), severityColor(event.severity()), event.message()));
-            }
+            EventLogBuffer eventLog, String eventFilter, boolean focused) {
+        List<EventLogBuffer.Event> items = EventsOverlayRenderer.filteredNewestFirst(eventLog, eventFilter);
+        boolean filtered = eventFilter != null && !eventFilter.isBlank();
+        String prefix = focused ? "▸ " : "";
+        String title = filtered
+                ? prefix + "Failed events " + items.size() + "/" + eventLog.size() + "›"
+                : prefix + "Failed events · " + eventLog.size() + "›";
+        Panel.draw(graphics, x, y, width, height, title, focused ? Theme.accent() : Theme.hairline());
+        int ix = Panel.interiorX(x);
+        int iy = Panel.interiorY(y);
+        int iw = Panel.interiorW(width);
+        int ih = Panel.interiorH(height);
+        if (iw < 3 || ih < 1) {
+            return;
         }
-        String title = (q == null)
-                ? "Failed events • " + eventLog.size()
-                : "Failed events • " + entries.size() + "/" + eventLog.size() + " (filtered)";
-        EventLog.draw(graphics, x, y, width, height, title, entries);
+        if (items.isEmpty()) {
+            Theme.put(graphics, ix, iy, iw, filtered ? "No match" : "No events", Theme.inkMuted());
+            return;
+        }
+        for (int index = 0; index < items.size() && index < ih; index++) {
+            EventLogBuffer.Event event = items.get(index);
+            Theme.put(graphics, ix, iy + index, 1, StatusPill.DOT, severityColor(event.severity()));
+            String shortName = compactEventName(event.message());
+            boolean critical = event.severity() == EventLogBuffer.Severity.CRITICAL;
+            Theme.put(graphics, ix + 2, iy + index, Math.max(0, iw - 2), shortName,
+                    critical ? Theme.ink() : Theme.inkSecondary(), critical);
+        }
+    }
+
+    static String compactEventName(String message) {
+        if (message == null || message.isBlank()) {
+            return "event";
+        }
+        String text = message.trim();
+        if (text.startsWith("Service ")) {
+            String rest = text.substring("Service ".length()).trim();
+            int space = rest.indexOf(' ');
+            String unit = space > 0 ? rest.substring(0, space) : rest;
+            if (unit.endsWith(".service")) {
+                unit = unit.substring(0, unit.length() - ".service".length());
+            }
+            return unit;
+        }
+        if (text.startsWith("Filesystem ")) {
+            String rest = text.substring("Filesystem ".length()).trim();
+            int space = rest.indexOf(' ');
+            String mount = space > 0 ? rest.substring(0, space) : rest;
+            return mount + " disk";
+        }
+        if (text.startsWith("GPU temperature")) {
+            return "GPU temp";
+        }
+        return text;
     }
 
     private static String chartUnit(int selectedCard) {
@@ -1425,25 +1658,26 @@ public final class DashboardOverviewRenderer {
     private static TextColor seriesColor(int selectedCard) {
         return switch (selectedCard) {
             case 0 ->
-                Theme.CPU_SERIES;
+                Theme.cpuSeries();
             case 1 ->
-                Theme.MEMORY_SERIES;
+                Theme.memorySeries();
             case 2 ->
-                Theme.NET_RX_SERIES;
+                Theme.netRxSeries();
             case 3 ->
-                Theme.GPU_SERIES;
+                Theme.gpuSeries();
             case 4 ->
-                Theme.IO_SERIES;
+                Theme.ioSeries();
             default ->
-                Theme.PRIMARY;
+                Theme.primary();
         };
     }
 
     private static TextColor healthColor(RDashboardSnapshot snapshot) {
         if (!snapshot.errors().isEmpty())
-            return Theme.CRITICAL;
+            return Theme.critical();
         RCpuSnapshot cpu = snapshot.cpu();
-        return Theme.utilizationColor(cpu == null ? null : cpu.totalUsagePercent());
+        Double usage = cpu == null ? null : cpu.totalUsagePercent();
+        return usage != null && usage >= Theme.CPU_RAM_GPU_WARN ? Theme.utilizationColor(usage) : Theme.good();
     }
 
     private static RGpuSnapshot firstGpu(RGpuReading gpu) {
@@ -1500,11 +1734,11 @@ public final class DashboardOverviewRenderer {
     private static TextColor severityColor(EventLogBuffer.Severity severity) {
         return switch (severity) {
             case GOOD ->
-                Theme.GOOD;
+                Theme.good();
             case WARM ->
-                Theme.WARM;
+                Theme.warm();
             case CRITICAL ->
-                Theme.CRITICAL;
+                Theme.critical();
         };
     }
 }

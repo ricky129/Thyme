@@ -60,7 +60,7 @@ public final class MetricScheduler implements AutoCloseable {
     }
 
     // Performs one tick synchronously; useful for deterministic tests and manual clocks.
-    public synchronized void TtickNow() {
+    public synchronized void testTickNow() {
         tick();
     }
 

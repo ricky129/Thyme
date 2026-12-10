@@ -38,7 +38,7 @@ public final class RingBuffer {
 
     public synchronized int size() { return size; }
 
-    public int Tcapacity() { return buffer.length; }
+    public int testCapacity() { return buffer.length; }
 
     public synchronized boolean isEmpty() { return size == 0; }
 

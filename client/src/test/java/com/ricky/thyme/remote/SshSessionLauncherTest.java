@@ -47,14 +47,14 @@ class SshSessionLauncherTest {
 
     @Test
     void returnsRemoteSshExitCode() throws Exception {
-        var launcher = SshSessionLauncher.Tcreate(command -> new CompletedProcess(23));
+        var launcher = SshSessionLauncher.testCreate(command -> new CompletedProcess(23));
 
         assertEquals(23, launcher.launch("myserver@100.73.45.88", "", "", "~/docker/thyme"));
     }
 
     @Test
     void propagatesSshStartupErrors() {
-        var launcher = SshSessionLauncher.Tcreate(command -> {
+        var launcher = SshSessionLauncher.testCreate(command -> {
             throw new IOException("ssh executable missing");
         });
 
@@ -67,7 +67,7 @@ class SshSessionLauncherTest {
 
     @Test
     void rejectsInvalidTargetBeforeStartingSsh() {
-        var launcher = SshSessionLauncher.Tcreate(command -> {
+        var launcher = SshSessionLauncher.testCreate(command -> {
             throw new AssertionError("invalid target must not start SSH");
         });
 

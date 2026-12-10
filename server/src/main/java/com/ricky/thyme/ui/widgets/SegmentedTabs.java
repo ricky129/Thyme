@@ -42,9 +42,9 @@ public final class SegmentedTabs {
             String tab = " " + labels[i] + " ";
             int remaining = x + width - col;
             if (selected) {
-                Theme.put(g, col, y, Math.min(tab.length(), remaining), tab, Theme.ACCENT, true);
+                Theme.put(g, col, y, Math.min(tab.length(), remaining), tab, Theme.accent(), true);
             } else {
-                Theme.put(g, col, y, Math.min(tab.length(), remaining), tab, Theme.INK_MUTED);
+                Theme.put(g, col, y, Math.min(tab.length(), remaining), tab, Theme.inkMuted());
             }
             col += tab.length();
         }

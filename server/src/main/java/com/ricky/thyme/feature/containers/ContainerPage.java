@@ -61,7 +61,7 @@ public final class ContainerPage extends Page {
     private boolean filtering;
     private String filterQuery = "";
 
-    public static ContainerPage Tcreate(IContainerProvider provider) {
+    public static ContainerPage testCreate(IContainerProvider provider) {
         return new ContainerPage(provider, ContainerIconCache.inMemory());
     }
 
@@ -97,7 +97,7 @@ public final class ContainerPage extends Page {
         background.set(null);
     }
 
-    public EventLogBuffer TeventLog() {
+    public EventLogBuffer testEventLog() {
         return eventLog;
     }
 
@@ -576,7 +576,7 @@ public final class ContainerPage extends Page {
         return index < 0 || index >= current.size() ? null : current.get(index);
     }
 
-    void TsetContainers(List<RContainerSnapshot> list) {
+    void testSetContainers(List<RContainerSnapshot> list) {
         this.containers.set(list);
         syncSelectedIndexFromId();
     }
@@ -612,13 +612,13 @@ public final class ContainerPage extends Page {
         int width = size.getColumns();
         int height = size.getRows();
 
-        graphics.setBackgroundColor(Theme.PAGE);
+        graphics.setBackgroundColor(Theme.page());
         graphics.fill(' ');
 
         if (height < 15 || width < 48) {
             Panel.draw(graphics, 0, 0, width, height, "THYME");
             Theme.put(graphics, 2, Math.max(1, height / 2), width - 4,
-                    "Terminal too small (" + width + "x" + height + "). Minimum 48x15.", Theme.WARM);
+                    "Terminal too small (" + width + "x" + height + "). Minimum 48x15.", Theme.warm());
             return;
         }
 
@@ -639,16 +639,16 @@ public final class ContainerPage extends Page {
     }
 
     private void drawHeader(TextGraphics graphics, int width) {
-        Theme.put(graphics, 1, 0, 7, "THYME", Theme.ACCENT, true);
+        Theme.put(graphics, 1, 0, 7, "THYME", Theme.accent(), true);
         int total = containers.get().size();
         int shown = filteredContainers().size();
         String title = filterQuery.isEmpty() ? "Containers · " + total
                 : "Containers · " + shown + "/" + total + " (filtered)";
-        Theme.put(graphics, 9, 0, Math.max(0, width - 10), title, Theme.INK_SECONDARY);
+        Theme.put(graphics, 9, 0, Math.max(0, width - 10), title, Theme.inkSecondary());
 
         String currentErr = error.get();
         String healthStatus = currentErr == null ? "● running" : "● error";
-        TextColor healthColor = currentErr == null ? Theme.GOOD : Theme.CRITICAL;
+        TextColor healthColor = currentErr == null ? Theme.good() : Theme.critical();
 
         String liveText = "LIVE • " + (lastSampleTime != null
                 ? LocalTime.ofInstant(lastSampleTime, java.time.ZoneId.systemDefault()).format(TIME_FMT)
@@ -660,16 +660,16 @@ public final class ContainerPage extends Page {
             Theme.put(graphics, rightX, 0, healthStatus.length(), healthStatus, healthColor);
             int liveX = rightX + healthStatus.length() + 3;
             if (liveX < width) {
-                Theme.put(graphics, liveX, 0, width - liveX, liveText, Theme.INK_MUTED);
+                Theme.put(graphics, liveX, 0, width - liveX, liveText, Theme.inkMuted());
             }
         }
 
-        graphics.setForegroundColor(Theme.HAIRLINE);
+        graphics.setForegroundColor(Theme.hairline());
         graphics.drawLine(0, 1, width - 1, 1, Theme.H);
     }
 
     private void drawFooter(TextGraphics graphics, int width, int y) {
-        graphics.setForegroundColor(Theme.HAIRLINE);
+        graphics.setForegroundColor(Theme.hairline());
         graphics.drawLine(0, y, width - 1, y, Theme.H);
         Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 1);
 
@@ -683,11 +683,11 @@ public final class ContainerPage extends Page {
         } else if (!filterQuery.isEmpty()) {
             hints = "Filter: " + filterQuery + "   (/ edit · Esc clear)   ↑↓ select  Enter details";
         } else {
-            hints = "←↑↓→ select  Click/Enter details  / filter  r refresh  q quit";
+            hints = "←↑↓→ select  Click/Enter details  t theme  / filter  r refresh  q quit";
         }
         int hintsX = Math.max(1, width - hints.length() - 1);
         if (hintsX > 25) {
-            TextColor hintColor = filtering ? Theme.ACCENT : Theme.INK_MUTED;
+            TextColor hintColor = filtering ? Theme.accent() : Theme.inkMuted();
             Theme.put(graphics, hintsX, y, hints.length(), hints, hintColor);
         }
     }
@@ -798,17 +798,17 @@ public final class ContainerPage extends Page {
             int kpiX = 0;
 
             StatCard.draw(graphics, kpiX, y, cardW, kpiH, "Total", String.valueOf(total),
-                    Theme.INK, new double[0], "configured", false);
+                    Theme.ink(), new double[0], "configured", false);
             kpiX += cardW + 1;
             StatCard.draw(graphics, kpiX, y, cardW, kpiH, "Running", String.valueOf(running),
-                    running > 0 ? Theme.GOOD : Theme.INK_MUTED, new double[0], "active", false);
+                    running > 0 ? Theme.good() : Theme.inkMuted(), new double[0], "active", false);
             kpiX += cardW + 1;
             StatCard.draw(graphics, kpiX, y, cardW, kpiH, "Stopped", String.valueOf(stopped),
-                    stopped > 0 ? Theme.WARM : Theme.INK_MUTED, new double[0], "exited", false);
+                    stopped > 0 ? Theme.warm() : Theme.inkMuted(), new double[0], "exited", false);
             kpiX += cardW + 1;
             int lastW = Math.max(12, width - kpiX);
             StatCard.draw(graphics, kpiX, y, lastW, kpiH, "Restarts", String.valueOf(restarts),
-                    restarts > 0 ? Theme.CRITICAL : Theme.INK_MUTED, new double[0], "all time", false);
+                    restarts > 0 ? Theme.critical() : Theme.inkMuted(), new double[0], "all time", false);
         }
 
         int gridY = gridY(size);
@@ -818,10 +818,10 @@ public final class ContainerPage extends Page {
                     filterQuery.isEmpty() ? "Containers · " + total
                     : "Containers · " + list.size() + "/" + total + " (filtered)");
             String text;
-            TextColor color = Theme.INK_MUTED;
+            TextColor color = Theme.inkMuted();
             if (currentErr != null) {
                 text = "Docker unavailable: " + currentErr;
-                color = Theme.CRITICAL;
+                color = Theme.critical();
             } else if (filterQuery.isEmpty()) {
                 text = "No containers found. " + message.get();
             } else {
@@ -852,22 +852,22 @@ public final class ContainerPage extends Page {
 
     private void drawContainerCard(TextGraphics graphics, CardRect card, RContainerSnapshot c,
             boolean isSelected) {
-        graphics.setBackgroundColor(Theme.PAGE);
+        graphics.setBackgroundColor(Theme.page());
         Panel.draw(graphics, card.x(), card.y(), card.width(), card.height(), null,
-                isSelected ? Theme.ACCENT : Theme.HAIRLINE);
+                isSelected ? Theme.accent() : Theme.hairline());
         int budget = card.width() - 4;
         if (budget > 0) {
             String title = (isSelected ? " ▸ " : " ") + c.name() + " › ";
             Theme.put(graphics, card.x() + 2, card.y(), budget, Theme.clipToWidth(title, budget),
-                    isSelected ? Theme.ACCENT : Theme.INK_SECONDARY, true);
+                    isSelected ? Theme.accent() : Theme.inkSecondary(), true);
         }
         int ix = Panel.interiorX(card.x());
         int iy = Panel.interiorY(card.y());
         int iw = Panel.interiorW(card.width());
         boolean isRunning = "running".equalsIgnoreCase(c.state());
         ContainerIconCache.Icon icon = iconCache.resolve(c);
-        TextColor iconColor = icon.placeholder() ? Theme.INK_MUTED
-                : isRunning ? Theme.CPU_SERIES : Theme.WARM;
+        TextColor iconColor = icon.placeholder() ? Theme.inkMuted()
+                : isRunning ? Theme.cpuSeries() : Theme.warm();
         String[] rows = icon.rows(Theme.BRAILLE);
         for (int row = 0; row < rows.length; row++) {
             Theme.put(graphics, ix + 1, iy + row, 6, rows[row], iconColor);
@@ -881,11 +881,11 @@ public final class ContainerPage extends Page {
         if (c.restartCount() > 0 && state.length() + 5 <= metaW) {
             state = state + " ↻" + c.restartCount();
         }
-        Theme.put(graphics, metaX, iy, metaW, state, isRunning ? Theme.GOOD : Theme.WARM);
+        Theme.put(graphics, metaX, iy, metaW, state, isRunning ? Theme.good() : Theme.warm());
         Theme.put(graphics, metaX, iy + 1, metaW, "CPU " + blank(c.cpuPercent()),
-                Theme.INK_SECONDARY);
+                Theme.inkSecondary());
         Theme.put(graphics, metaX, iy + 2, metaW, "MEM " + usedMemory(c.memoryUsage()),
-                Theme.INK_MUTED);
+                Theme.inkMuted());
     }
 
     private void drawDetailOverlay(TextGraphics graphics, int termW, int termH) {
@@ -901,7 +901,7 @@ public final class ContainerPage extends Page {
         int ox = rect.x();
         int oy = rect.y();
 
-        graphics.setBackgroundColor(Theme.SURFACE);
+        graphics.setBackgroundColor(Theme.surface());
         int fillHeight = fullWidth ? termH - oy : oh;
         graphics.fillRectangle(new TerminalPosition(ox, oy), new TerminalSize(ow, fillHeight), ' ');
 
@@ -918,35 +918,35 @@ public final class ContainerPage extends Page {
             String[] iconRows = icon.rows(Theme.BRAILLE);
             for (int row = 0; row < iconRows.length; row++) {
                 Theme.put(graphics, ox + ow - 9, iy + row, 6, iconRows[row],
-                        icon.placeholder() ? Theme.INK_MUTED : Theme.CPU_SERIES);
+                        icon.placeholder() ? Theme.inkMuted() : Theme.cpuSeries());
             }
         }
-        Theme.put(graphics, ix, iy, headW, "Image: " + c.image(), Theme.INK_SECONDARY);
+        Theme.put(graphics, ix, iy, headW, "Image: " + c.image(), Theme.inkSecondary());
         iy++;
-        Theme.put(graphics, ix, iy, headW, "ID: " + c.id(), Theme.INK_MUTED);
+        Theme.put(graphics, ix, iy, headW, "ID: " + c.id(), Theme.inkMuted());
         iy++;
         Theme.put(graphics, ix, iy, headW, "State: " + c.state() + " (" + c.status() + ")",
-                "running".equalsIgnoreCase(c.state()) ? Theme.GOOD : Theme.WARM);
+                "running".equalsIgnoreCase(c.state()) ? Theme.good() : Theme.warm());
         iy++;
         Theme.put(graphics, ix, iy, iw, "Uptime: " + c.runningFor() + "  •  Restarts: " + c.restartCount()
-                + "  •  Exit code: " + (c.exitCode() == null ? "n/a" : c.exitCode()), Theme.INK_SECONDARY);
+                + "  •  Exit code: " + (c.exitCode() == null ? "n/a" : c.exitCode()), Theme.inkSecondary());
         iy++;
         Theme.put(graphics, ix, iy, iw, "CPU: " + blank(c.cpuPercent()) + "  •  Memory: " + usedMemory(c.memoryUsage())
-                + " (" + blank(c.memoryPercent()) + ")  •  PIDs: " + blank(c.processCount()), Theme.INK_SECONDARY);
+                + " (" + blank(c.memoryPercent()) + ")  •  PIDs: " + blank(c.processCount()), Theme.inkSecondary());
         iy++;
         Theme.put(graphics, ix, iy, iw, "Network I/O: " + blank(c.networkIo()) + "  •  Block I/O: "
-                + blank(c.blockIo()), Theme.INK_SECONDARY);
+                + blank(c.blockIo()), Theme.inkSecondary());
         iy++;
 
         iy++;
         String logText = logs.get();
         if (logText == null) {
-            Theme.put(graphics, ix, iy, iw, "Loading recent logs...", Theme.ACCENT);
+            Theme.put(graphics, ix, iy, iw, "Loading recent logs...", Theme.accent());
             iy++;
         } else {
             List<String> logLines = logText.lines().toList();
             Theme.put(graphics, ix, iy, iw, "Recent logs (" + logLines.size()
-                    + " lines, ↑/↓ scroll & expand, ←/→ container):", Theme.ACCENT);
+                    + " lines, ↑/↓ scroll & expand, ←/→ container):", Theme.accent());
             iy++;
 
             int availableLogRows = Math.max(1, oy + oh - 2 - iy);
@@ -954,7 +954,7 @@ public final class ContainerPage extends Page {
         }
 
         String actions = "←/→ container  ↑↓ select/expand log  a start  s stop  r restart  Esc close";
-        Theme.put(graphics, ix, oy + oh - 2, iw, actions, Theme.ACCENT);
+        Theme.put(graphics, ix, oy + oh - 2, iw, actions, Theme.accent());
     }
 
     private void drawScrollableLogs(TextGraphics graphics, int x, int y, int w, int maxRows, List<String> logLines) {
@@ -985,7 +985,7 @@ public final class ContainerPage extends Page {
 
             if (isSelected) {
                 // Expanded multi-line view with chevron marker
-                TextColor selectedColor = isError ? Theme.CRITICAL : Theme.ACCENT;
+                TextColor selectedColor = isError ? Theme.critical() : Theme.accent();
                 for (int sub = 0; sub < wrappedSelected.size() && remainingRows > 0; sub++) {
                     String prefix = (sub == 0) ? "› " : "  ";
                     Theme.put(graphics, x, curY, w, prefix + wrappedSelected.get(sub), selectedColor, true);
@@ -994,7 +994,7 @@ public final class ContainerPage extends Page {
                 }
             } else {
                 // Single line view
-                Theme.put(graphics, x + 2, curY, w - 2, rawLine, isError ? Theme.CRITICAL : Theme.INK_MUTED);
+                Theme.put(graphics, x + 2, curY, w - 2, rawLine, isError ? Theme.critical() : Theme.inkMuted());
                 curY++;
                 remainingRows--;
             }

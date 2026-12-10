@@ -11,13 +11,37 @@ public record RGpuSnapshot(
         Double powerWatts,
         Double powerLimitWatts,
         Long graphicsClockMhz,
-        Long memoryClockMhz) {
+        Long memoryClockMhz,
+        Double memoryUtilizationPercent,
+        Double encoderUtilizationPercent,
+        Double decoderUtilizationPercent,
+        Long pcieTxBytesPerSecond,
+        Long pcieRxBytesPerSecond) {
+
+    public RGpuSnapshot(
+            String vendor,
+            String name,
+            String pciAddress,
+            Double utilizationPercent,
+            Long memoryTotalBytes,
+            Long memoryUsedBytes,
+            Double temperatureCelsius,
+            Double powerWatts,
+            Double powerLimitWatts,
+            Long graphicsClockMhz,
+            Long memoryClockMhz) {
+        this(vendor, name, pciAddress, utilizationPercent, memoryTotalBytes, memoryUsedBytes,
+                temperatureCelsius, powerWatts, powerLimitWatts, graphicsClockMhz, memoryClockMhz,
+                null, null, null, null, null);
+    }
+
     public RGpuSnapshot {
         if (vendor == null || vendor.isBlank() || name == null || pciAddress == null)
             throw new IllegalArgumentException("invalid GPU identity");
-        if (utilizationPercent != null
-                && (!Double.isFinite(utilizationPercent) || utilizationPercent < 0 || utilizationPercent > 100))
-            throw new IllegalArgumentException("GPU usage is out of range");
+        validatePercent(utilizationPercent, "GPU usage");
+        validatePercent(memoryUtilizationPercent, "GPU memory utilization");
+        validatePercent(encoderUtilizationPercent, "GPU encoder utilization");
+        validatePercent(decoderUtilizationPercent, "GPU decoder utilization");
         if (memoryTotalBytes != null && memoryTotalBytes < 0
                 || memoryUsedBytes != null && memoryUsedBytes < 0
                 || memoryTotalBytes != null && memoryUsedBytes != null && memoryUsedBytes > memoryTotalBytes)
@@ -28,6 +52,14 @@ public record RGpuSnapshot(
         if (graphicsClockMhz != null && graphicsClockMhz < 0
                 || memoryClockMhz != null && memoryClockMhz < 0)
             throw new IllegalArgumentException("invalid GPU frequency");
+        if (pcieTxBytesPerSecond != null && pcieTxBytesPerSecond < 0
+                || pcieRxBytesPerSecond != null && pcieRxBytesPerSecond < 0)
+            throw new IllegalArgumentException("invalid GPU PCIe throughput");
+    }
+
+    private static void validatePercent(Double value, String field) {
+        if (value != null && (!Double.isFinite(value) || value < 0 || value > 100))
+            throw new IllegalArgumentException(field + " is out of range");
     }
 
     private static void validateNonNegative(Double value, String field) {

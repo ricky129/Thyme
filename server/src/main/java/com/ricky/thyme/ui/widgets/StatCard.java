@@ -64,7 +64,7 @@ public final class StatCard {
             boolean drillable,
             boolean selected) {
         draw(g, x, y, w, h, label, value, valueColor, history, caption, drillable, selected,
-                Theme.PRIMARY);
+                Theme.primary());
     }
 
     /** Draws a card with an explicit sparkline colour. */
@@ -83,7 +83,7 @@ public final class StatCard {
         if (w < 4 || h < 2) return;
 
         // Border
-        Theme.drawPanel(g, x, y, w, h, selected ? Theme.ACCENT : Theme.HAIRLINE);
+        Theme.drawPanel(g, x, y, w, h, selected ? Theme.accent() : Theme.hairline());
 
         int ix = Panel.interiorX(x);
         int iy = Panel.interiorY(y);
@@ -94,7 +94,7 @@ public final class StatCard {
 
         // Row 0: label [›]
         String labelStr = drillable ? (label + " ›") : label;
-        Theme.put(g, ix, iy, iw, labelStr, Theme.INK_SECONDARY, true);
+        Theme.put(g, ix, iy, iw, labelStr, Theme.inkSecondary(), true);
 
         // Row 1: value (large) with the sparkline inline on the right
         if (ih >= 2) {
@@ -110,7 +110,7 @@ public final class StatCard {
 
         // Row 2: caption (muted)
         if (ih >= 3 && caption != null) {
-            Theme.put(g, ix, iy + 2, iw, caption, Theme.INK_MUTED);
+            Theme.put(g, ix, iy + 2, iw, caption, Theme.inkMuted());
         }
     }
 

@@ -145,6 +145,13 @@ public final class Shell {
             returnToRoot(background, previous);
             return true;
         }
+        if (key.getKeyType() == KeyType.Character && key.getCharacter() != null
+                && (key.getCharacter() == 't' || key.getCharacter() == 'T')
+                && !registry.active().capturesGlobalNavigation()) {
+            Theme.nextPreset();
+            registry.active().invalidate();
+            return true;
+        }
         if (key.getKeyType() == KeyType.Escape && !registry.isRoot()
                 && !registry.active().capturesGlobalNavigation()) {
             returnToRoot(background, previous);
@@ -201,6 +208,7 @@ public final class Shell {
         lines.add("Global Navigation:");
         lines.add("  1..2          Switch view (Overview, Containers)");
         lines.add("  Tab           Cycle next view");
+        lines.add("  t             Cycle color theme (Warm Earth / Botanical / Quiet)");
         lines.add("  q             Quit application (from root view)");
         lines.add("  ? / F1        Toggle this help overlay");
         lines.add("  Esc           Close overlay / return to root view");
@@ -221,15 +229,15 @@ public final class Shell {
                 lines, 0, "Esc / ? close");
     }
 
-    boolean TisHelpActive() {
+    boolean testIsHelpActive() {
         return helpActive.get();
     }
 
-    boolean ThandleKey(KeyStroke key, java.util.concurrent.Executor background) {
+    boolean testHandleKey(KeyStroke key, java.util.concurrent.Executor background) {
         return handleKey(key, background);
     }
 
-    boolean ThandleKey(KeyStroke key, java.util.concurrent.Executor background, TerminalSize size) {
+    boolean testHandleKey(KeyStroke key, java.util.concurrent.Executor background, TerminalSize size) {
         lastTerminalSize = size;
         return handleKey(key, background);
     }
