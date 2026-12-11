@@ -22,9 +22,8 @@ public final class RingBuffer {
     private boolean snapshotValid = true;
 
     public RingBuffer(int capacity) {
-        if (capacity <= 0) {
+        if (capacity <= 0)
             throw new IllegalArgumentException("Capacity must be positive: " + capacity);
-        }
         buffer = new double[capacity];
     }
 
@@ -67,9 +66,8 @@ public final class RingBuffer {
 
     /** Copies the chronological samples into {@code destination} without allocating. */
     public synchronized int copyTo(double[] destination) {
-        if (destination.length < size) {
+        if (destination.length < size)
             throw new IllegalArgumentException("Destination is smaller than the buffer");
-        }
         int start = head - size;
         if (start < 0) start += buffer.length;
         for (int i = 0; i < size; i++) {

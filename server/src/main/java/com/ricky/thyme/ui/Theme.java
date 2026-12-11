@@ -87,9 +87,8 @@ public final class Theme {
          * defaulting to {@link #WARM_EARTH}.
          */
         public static Preset parse(String raw) {
-            if (raw == null || raw.isBlank()) {
+            if (raw == null || raw.isBlank())
                 return WARM_EARTH;
-            }
             return switch (raw.trim().toLowerCase(Locale.ROOT)) {
                 case "thyme", "botanical", "botanical-thyme" -> BOTANICAL_THYME;
                 case "quiet", "mono", "monochrome", "quiet-instrument" -> QUIET_INSTRUMENT;
@@ -278,9 +277,8 @@ public final class Theme {
     }
 
     public static void setPreset(Preset preset) {
-        if (preset != null) {
+        if (preset != null)
             ACTIVE.set(preset);
-        }
     }
 
     public static Preset nextPreset() {
@@ -415,11 +413,10 @@ public final class Theme {
         String sanitized = sanitize(text);
         String clipped = clipToWidth(sanitized, maxWidth);
         g.setForegroundColor(color);
-        if (bold) {
+        if (bold)
             g.putString(x, y, clipped, SGR.BOLD);
-        } else {
+        else
             g.putString(x, y, clipped);
-        }
     }
 
     private static final java.util.regex.Pattern ANSI_ESCAPE =
@@ -430,18 +427,16 @@ public final class Theme {
      * so that Lanterna does not throw {@link IllegalArgumentException} on control chars like 0x1b.
      */
     public static String sanitize(String text) {
-        if (text == null || text.isEmpty()) {
+        if (text == null || text.isEmpty())
             return "";
-        }
         String stripped = ANSI_ESCAPE.matcher(text).replaceAll("");
         StringBuilder sb = new StringBuilder(stripped.length());
         for (int i = 0; i < stripped.length(); i++) {
             char c = stripped.charAt(i);
-            if (c == '\t') {
+            if (c == '\t')
                 sb.append("    ");
-            } else if (c >= 32 && c != 127) {
+            else if (c >= 32 && c != 127)
                 sb.append(c);
-            }
         }
         return sb.toString();
     }
@@ -468,18 +463,16 @@ public final class Theme {
         if (w < 2 || h < 2) return;
         g.setForegroundColor(color);
         g.putString(x, y, String.valueOf(TL));
-        if (w > 2) {
+        if (w > 2)
             g.putString(x + 1, y, String.valueOf(H).repeat(w - 2));
-        }
         g.putString(x + w - 1, y, String.valueOf(TR));
         for (int row = y + 1; row < y + h - 1; row++) {
             g.putString(x, row, String.valueOf(V));
             g.putString(x + w - 1, row, String.valueOf(V));
         }
         g.putString(x, y + h - 1, String.valueOf(BL));
-        if (w > 2) {
+        if (w > 2)
             g.putString(x + 1, y + h - 1, String.valueOf(H).repeat(w - 2));
-        }
         g.putString(x + w - 1, y + h - 1, String.valueOf(BR));
     }
 
@@ -489,9 +482,8 @@ public final class Theme {
 
     static TextColor testGradientColor(
             Gradient gradient, double ratio, boolean truecolor, boolean indexed256, boolean noColor) {
-        if (noColor) {
+        if (noColor)
             return TextColor.ANSI.DEFAULT;
-        }
         double clamped = Double.isFinite(ratio) ? Math.max(0.0, Math.min(1.0, ratio)) : 0.0;
         if (truecolor || indexed256) {
             Rgb a;
@@ -511,12 +503,10 @@ public final class Theme {
             int bl = (int) Math.round(a.b() + (b.b() - a.b()) * t);
             return truecolor ? new TextColor.RGB(r, g, bl) : new TextColor.Indexed(nearest256(r, g, bl));
         }
-        if (clamped < 0.35) {
+        if (clamped < 0.35)
             return gradient.lowFallback();
-        }
-        if (clamped < 0.75) {
+        if (clamped < 0.75)
             return gradient.midFallback();
-        }
         return gradient.highFallback();
     }
 
@@ -546,9 +536,8 @@ public final class Theme {
     private static int nearestLevel(int[] levels, int value) {
         int best = 0;
         for (int i = 1; i < levels.length; i++) {
-            if (Math.abs(levels[i] - value) < Math.abs(levels[best] - value)) {
+            if (Math.abs(levels[i] - value) < Math.abs(levels[best] - value))
                 best = i;
-            }
         }
         return best;
     }

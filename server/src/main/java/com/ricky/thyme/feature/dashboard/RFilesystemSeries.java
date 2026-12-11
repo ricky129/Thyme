@@ -23,9 +23,8 @@ public record RFilesystemSeries(
         TimeSeriesBuffer writeHistory) {
 
     public RFilesystemSeries {
-        if (mountPoint == null || mountPoint.isBlank() || type == null) {
+        if (mountPoint == null || mountPoint.isBlank() || type == null)
             throw new IllegalArgumentException("filesystem mount point and type are required");
-        }
         backingDevices = List.copyOf(backingDevices);
         readHistory = readHistory == null ? new TimeSeriesBuffer() : readHistory;
         writeHistory = writeHistory == null ? new TimeSeriesBuffer() : writeHistory;

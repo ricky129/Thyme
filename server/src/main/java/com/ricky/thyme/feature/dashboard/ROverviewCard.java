@@ -39,18 +39,15 @@ public record ROverviewCard(Kind kind, String mountPoint, int overflowCount) {
     }
 
     public ROverviewCard {
-        if (kind == null) {
+        if (kind == null)
             throw new IllegalArgumentException("card kind is required");
-        }
         if (kind == Kind.FILESYSTEM) {
-            if (mountPoint == null || mountPoint.isBlank()) {
+            if (mountPoint == null || mountPoint.isBlank())
                 throw new IllegalArgumentException("filesystem card requires a mount point");
-            }
             overflowCount = 0;
         } else if (kind == Kind.MORE_FILESYSTEMS) {
-            if (overflowCount < 1) {
+            if (overflowCount < 1)
                 throw new IllegalArgumentException("overflow card requires at least one filesystem");
-            }
             mountPoint = null;
         } else {
             mountPoint = null;
@@ -71,17 +68,15 @@ public record ROverviewCard(Kind kind, String mountPoint, int overflowCount) {
         cards.add(NETWORK);
         cards.add(GPU);
         List<RDiskSnapshot.Filesystem> ranked = rankedFilesystems(filesystemsOf(snapshot));
-        if (ranked.isEmpty()) {
+        if (ranked.isEmpty())
             cards.add(DISK_TOTAL);
-        } else {
+        else {
             int visible = Math.min(MAX_VISIBLE_FILESYSTEM_CARDS, ranked.size());
-            for (int index = 0; index < visible; index++) {
+            for (int index = 0; index < visible; index++)
                 cards.add(new ROverviewCard(Kind.FILESYSTEM, ranked.get(index).mountPoint()));
-            }
-            if (ranked.size() > MAX_VISIBLE_FILESYSTEM_CARDS) {
+            if (ranked.size() > MAX_VISIBLE_FILESYSTEM_CARDS)
                 cards.add(new ROverviewCard(Kind.MORE_FILESYSTEMS, null,
                         ranked.size() - MAX_VISIBLE_FILESYSTEM_CARDS));
-            }
         }
         return List.copyOf(cards);
     }
@@ -97,21 +92,18 @@ public record ROverviewCard(Kind kind, String mountPoint, int overflowCount) {
      */
     public static List<RDiskSnapshot.Filesystem> rankedFilesystems(
             List<RDiskSnapshot.Filesystem> filesystems) {
-        if (filesystems == null || filesystems.isEmpty()) {
+        if (filesystems == null || filesystems.isEmpty())
             return List.of();
-        }
         List<Integer> order = new ArrayList<>();
-        for (int index = 0; index < filesystems.size(); index++) {
+        for (int index = 0; index < filesystems.size(); index++)
             order.add(index);
-        }
         order.sort(Comparator.<Integer>comparingInt(
                 index -> mountDepth(filesystems.get(index).mountPoint()))
                 .thenComparingLong(index -> -filesystems.get(index).totalBytes())
                 .thenComparingInt(index -> index));
         List<RDiskSnapshot.Filesystem> ranked = new ArrayList<>(order.size());
-        for (int index : order) {
+        for (int index : order)
             ranked.add(filesystems.get(index));
-        }
         return List.copyOf(ranked);
     }
 
@@ -129,9 +121,8 @@ public record ROverviewCard(Kind kind, String mountPoint, int overflowCount) {
      * then provider order.
      */
     public static int primaryFilesystemIndex(List<RDiskSnapshot.Filesystem> filesystems) {
-        if (filesystems == null || filesystems.isEmpty()) {
+        if (filesystems == null || filesystems.isEmpty())
             return -1;
-        }
         int bestIndex = 0;
         int bestDepth = mountDepth(filesystems.get(0).mountPoint());
         long bestTotalBytes = filesystems.get(0).totalBytes();
@@ -155,9 +146,8 @@ public record ROverviewCard(Kind kind, String mountPoint, int overflowCount) {
     }
 
     private static int mountDepth(String mountPoint) {
-        if (mountPoint == null || mountPoint.isBlank()) {
+        if (mountPoint == null || mountPoint.isBlank())
             return Integer.MAX_VALUE;
-        }
         try {
             return Path.of(mountPoint).normalize().getNameCount();
         } catch (InvalidPathException ignored) {

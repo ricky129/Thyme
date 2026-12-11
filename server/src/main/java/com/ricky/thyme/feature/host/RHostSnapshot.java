@@ -8,11 +8,9 @@ package com.ricky.thyme.feature.host;
  */
 public record RHostSnapshot(String hostname, long uptimeSeconds) {
     public RHostSnapshot {
-        if (hostname == null || hostname.isBlank()) {
+        if (hostname == null || hostname.isBlank())
             hostname = "host";
-        }
-        if (uptimeSeconds < 0) {
+        if (uptimeSeconds < 0)
             uptimeSeconds = 0;
-        }
     }
 }

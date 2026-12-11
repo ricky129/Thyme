@@ -94,6 +94,7 @@ class UiSnapshotTest {
                 .count());
         assertTrue(content.contains("Core 0 ▸ cursor"));
         assertTrue(content.contains("Core 2 * ▸ cursor"));
+        assertTrue(content.contains("2.0 GHz"));
         assertTrue(content.contains("Temp  54°C"));
     }
 
@@ -306,11 +307,10 @@ class UiSnapshotTest {
 
     private static List<RFilesystemSeries> filesystemSeries(RDashboardSnapshot snapshot) {
         List<RFilesystemSeries> series = new java.util.ArrayList<>();
-        for (RDiskSnapshot.Filesystem filesystem : snapshot.disk().filesystems()) {
+        for (RDiskSnapshot.Filesystem filesystem : snapshot.disk().filesystems())
             series.add(RFilesystemSeries.from(filesystem,
                     history(filesystem.readBytesPerSecond() / (1024 * 1024), 900),
                     history(filesystem.writeBytesPerSecond() / (1024 * 1024), 900)));
-        }
         return List.copyOf(series);
     }
 
@@ -339,25 +339,22 @@ class UiSnapshotTest {
 
     private static TimeSeriesBuffer history(double value, int count) {
         TimeSeriesBuffer history = new TimeSeriesBuffer();
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++)
             history.append(i % 37 == 0 ? Double.NaN : value + (i % 5));
-        }
         return history;
     }
 
     private static TimeSeriesBuffer flatHistory(double value, int count) {
         TimeSeriesBuffer history = new TimeSeriesBuffer();
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++)
             history.append(value);
-        }
         return history;
     }
 
     private static TimeSeriesBuffer swapDropHistory(int count) {
         TimeSeriesBuffer history = new TimeSeriesBuffer();
-        for (int i = 0; i < count; i++) {
+        for (int i = 0; i < count; i++)
             history.append(i < count - 30 ? 40.0 : 0.0);
-        }
         return history;
     }
 
@@ -370,9 +367,8 @@ class UiSnapshotTest {
             screen.refresh();
             StringBuilder rendered = new StringBuilder();
             for (int row = 0; row < size.getRows(); row++) {
-                for (int column = 0; column < size.getColumns(); column++) {
+                for (int column = 0; column < size.getColumns(); column++)
                     rendered.append(terminal.getCharacter(column, row).getCharacter());
-                }
                 rendered.append(System.lineSeparator());
             }
             text = rendered.toString();

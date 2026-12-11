@@ -77,9 +77,8 @@ public final class Sparkline {
                 double left = valueAt(history, histStart, padCount, col * 2);
                 double right = valueAt(history, histStart, padCount, col * 2 + 1);
                 peak = Math.max(left, right);
-            } else {
+            } else
                 peak = valueAt(history, histStart, padCount, col);
-            }
             double ratio = Math.max(0.0, Math.min(1.0, peak / 100.0));
             g.setForegroundColor(gradient.at(ratio));
             g.putString(x + col, y, String.valueOf(line.charAt(col)));

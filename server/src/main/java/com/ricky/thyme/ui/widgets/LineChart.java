@@ -210,9 +210,8 @@ public final class LineChart {
         if (w < 2 || h < 1 || series == null || series.isEmpty()) return;
 
         if (h < 4 || w < 10) {
-            for (Series value : series) {
+            for (Series value : series)
                 drawSeries(g, x, y, w, h, value, maxValue, braille);
-            }
             return;
         }
 
@@ -223,19 +222,17 @@ public final class LineChart {
         if (plotW < 2 || plotH < 1) return;
 
         drawYAxis(g, x, y, plotH, maxValue, unit);
-        for (Series value : series) {
+        for (Series value : series)
             drawSeries(g, plotX, y, plotW, plotH, value, maxValue, braille);
-        }
         drawXAxis(g, plotX, y + plotH, plotW, showXLabels ? xLabels : null);
     }
 
     private static void drawSeries(TextGraphics g, int x, int y, int w, int h,
             Series value, double maxValue, boolean braille) {
-        if (value.dashed()) {
+        if (value.dashed())
             drawDashedLine(g, x, y, w, h, value.samples(), maxValue, value.color());
-        } else {
+        else
             drawPlot(g, x, y, w, h, value.samples(), maxValue, value.color(), value.gradient(), -1, braille);
-        }
     }
 
     /**
@@ -275,18 +272,16 @@ public final class LineChart {
         }
         drawYAxis(g, x, plotY, plotH, maxValue, unit);
         for (Series value : series) {
-            if (value.dashed()) {
+            if (value.dashed())
                 drawDashedLine(g, plotX, plotY, plotW, plotH, value.samples(), maxValue, value.color());
-            } else {
+            else
                 drawPlot(g, plotX, plotY, plotW, plotH, value.samples(), maxValue,
                         value.color(), value.gradient(), -1, braille);
-            }
         }
         int column = cursorColumn(series.get(0).samples(), cursorIndex, plotW, braille);
-        if (column >= 0) {
+        if (column >= 0)
             drawCrosshair(g, plotX + column, plotY, plotH,
                     cursorValue(series.get(0).samples(), cursorIndex), maxValue);
-        }
         drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
     }
 
@@ -311,9 +306,8 @@ public final class LineChart {
     private static String formatAxisLabel(double value, String unit) {
         String suffix = unit != null ? unit : "";
         if (value >= 1000) return String.format(Locale.ROOT, "%.1fk%s", value / 1000, suffix);
-        if (value >= 10 || value == Math.rint(value)) {
+        if (value >= 10 || value == Math.rint(value))
             return Math.round(value) + suffix;
-        }
         if (value >= 1) return String.format(Locale.ROOT, "%.1f%s", value, suffix);
         // Sub-unit maxima with a long unit (e.g. "M/s") would overflow the axis column.
         if (suffix.length() >= 3) return "<1" + suffix;
@@ -346,18 +340,16 @@ public final class LineChart {
             return;
         }
 
-        if (braille) {
+        if (braille)
             drawBraillePlot(g, x, y, w, h, samples, maxValue, color, gradient);
-        } else {
+        else
             drawBlockPlot(g, x, y, w, h, samples, maxValue, color, gradient);
-        }
 
         if (cursorIndex >= 0) {
             int column = cursorColumn(samples, cursorIndex, w, braille);
-            if (column >= 0) {
+            if (column >= 0)
                 drawCrosshair(g, x + column, y, h,
                         cursorValue(samples, cursorIndex), maxValue);
-            }
         }
     }
 
@@ -393,9 +385,8 @@ public final class LineChart {
                 double right = sampleAt(samples, col * 2 + 1, pad, count);
                 int leftDots = brailleDots(left, 0, 1, maxValue);
                 int rightDots = brailleDots(right, 0, 1, maxValue);
-                if (leftDots == 0 && rightDots == 0) {
+                if (leftDots == 0 && rightDots == 0)
                     continue;
-                }
                 double peak = Math.max(finiteOrZero(left), finiteOrZero(right));
                 double ratio = maxValue > 0 ? Math.max(0.0, Math.min(1.0, peak / maxValue)) : 0.0;
                 g.setForegroundColor(gradient.at(ratio));
@@ -403,9 +394,8 @@ public final class LineChart {
             }
             return;
         }
-        if (gradient == null) {
+        if (gradient == null)
             g.setForegroundColor(color);
-        }
         char[] rowChars = new char[w];
         for (int row = 0; row < h; row++) {
             if (gradient != null) {
@@ -532,13 +522,12 @@ public final class LineChart {
     private static int labelPosition(int anchor, int length, int index, int count,
             int left, int width) {
         int position;
-        if (index == 0) {
+        if (index == 0)
             position = anchor;
-        } else if (index == count - 1) {
+        else if (index == count - 1)
             position = anchor - length + 1;
-        } else {
+        else
             position = anchor - length / 2;
-        }
         int right = left + width - length;
         return Math.max(left, Math.min(right, position));
     }
@@ -549,9 +538,8 @@ public final class LineChart {
         if (maxValue <= 0) return;
         double ratio = Math.max(0, Math.min(1.0, value / maxValue));
         int filledRows = (int) Math.round(ratio * h);
-        if (gradient == null) {
+        if (gradient == null)
             g.setForegroundColor(color);
-        }
         for (int row = 0; row < h; row++) {
             int plotRow = y + h - 1 - row; // bottom-up
             if (row < filledRows) {

@@ -38,9 +38,8 @@ public record RCpuSnapshot(
         Long highest = null;
         for (Core core : cores) {
             Long freq = core.frequencyHz();
-            if (freq != null && (highest == null || freq > highest)) {
+            if (freq != null && (highest == null || freq > highest))
                 highest = freq;
-            }
         }
         return highest;
     }

@@ -41,11 +41,10 @@ public final class Dock {
             boolean selected = i == selectedIndex;
             String entry = (i + 1) + " " + labels[i];
             int remaining = x + width - col;
-            if (selected) {
+            if (selected)
                 Theme.put(g, col, y, Math.min(entry.length(), remaining), entry, Theme.accent(), true);
-            } else {
+            else
                 Theme.put(g, col, y, Math.min(entry.length(), remaining), entry, Theme.inkMuted());
-            }
             col += entry.length();
             if (i < labels.length - 1 && col < x + width - 2) {
                 Theme.put(g, col, y, 2, "  ", Theme.inkMuted());
@@ -62,24 +61,20 @@ public final class Dock {
             int x, int y, int width,
             String[] labels,
             int clickCol, int clickRow) {
-        if (clickRow != y || labels == null || labels.length == 0 || width <= 0) {
+        if (clickRow != y || labels == null || labels.length == 0 || width <= 0)
             return -1;
-        }
         int col = x;
         for (int i = 0; i < labels.length; i++) {
-            if (col >= x + width) {
+            if (col >= x + width)
                 break;
-            }
             String entry = (i + 1) + " " + labels[i];
             int remaining = x + width - col;
             int renderedLen = Math.min(entry.length(), remaining);
-            if (clickCol >= col && clickCol < col + renderedLen) {
+            if (clickCol >= col && clickCol < col + renderedLen)
                 return i;
-            }
             col += entry.length();
-            if (i < labels.length - 1 && col < x + width - 2) {
+            if (i < labels.length - 1 && col < x + width - 2)
                 col += 2;
-            }
         }
         return -1;
     }

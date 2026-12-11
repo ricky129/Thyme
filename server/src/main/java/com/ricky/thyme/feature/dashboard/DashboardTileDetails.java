@@ -5,7 +5,6 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
 import com.ricky.thyme.feature.cpu.RCpuSnapshot;
-import com.ricky.thyme.feature.gpu.RGpuReading;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
@@ -76,9 +75,8 @@ final class DashboardTileDetails {
                     freqText, Theme.cpuSeries(), selected);
         }
 
-        if (pw < 2 || ih < 1) {
+        if (pw < 2 || ih < 1)
             return;
-        }
         String tileErr = tileError(snapshot, error, "CPU", cpu == null, true);
         if (tileErr != null) {
             Theme.put(graphics, px, iy, pw, tileErr, Theme.critical());
@@ -91,9 +89,9 @@ final class DashboardTileDetails {
 
         List<RCpuSnapshot.Core> cores = cpu.cores();
         if (ih <= 2) {
-            if (!cores.isEmpty()) {
+            if (!cores.isEmpty())
                 drawTinyPerCoreRows(graphics, ix, iy, iw, ih, cores, coreHistories);
-            } else {
+            else {
                 double[] samples = cpuHistory.samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
                 LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", samples, 100.0,
                         Theme.cpuSeries(), Theme.cpuGradient(), timeLabels, Theme.BRAILLE);
@@ -139,9 +137,8 @@ final class DashboardTileDetails {
         drawSplitTitle(graphics, x, y, width, "RAM", percent(usedPct), Theme.utilizationColor(usedPct),
                 rightText, Theme.memorySeries(), selected);
 
-        if (iw < 2 || ih < 1) {
+        if (iw < 2 || ih < 1)
             return;
-        }
         String tileErr = tileError(snapshot, error, "RAM", mem == null, false);
         if (tileErr != null) {
             Theme.put(graphics, px, iy, pw, tileErr, Theme.critical());
@@ -160,9 +157,8 @@ final class DashboardTileDetails {
 
         int chartY = iy + detailRows;
         int chartH = ih - detailRows;
-        if (chartH < 1) {
+        if (chartH < 1)
             return;
-        }
         if (!hasFiniteSample(memSamples) && !hasFiniteSample(swapSamples)) {
             drawCenteredMuted(graphics, px, chartY + chartH / 2, pw,
                     pw >= 20 ? "waiting for samples" : "waiting");
@@ -173,10 +169,9 @@ final class DashboardTileDetails {
                     new LineChart.Series("used", memSamples, Theme.memorySeries(), false, Theme.memoryGradient()),
                     new LineChart.Series("swap", swapSamples, Theme.swapSeries(), true)),
                     100.0, timeLabels, Theme.BRAILLE);
-        } else {
+        } else
             LineChart.drawCompact(graphics, ix, chartY, iw, chartH, "%", memSamples,
                     100.0, Theme.memorySeries(), Theme.memoryGradient(), timeLabels, Theme.BRAILLE);
-        }
     }
 
     static void drawGpuTile(
@@ -194,8 +189,8 @@ final class DashboardTileDetails {
         graphics.setBackgroundColor(Theme.page());
         Panel.draw(graphics, x, y, width, height, null, selected ? Theme.accent() : Theme.hairline());
 
-        RGpuReading reading = snapshot == null ? null : snapshot.gpu();
-        RGpuSnapshot gpu = reading == null || reading.devices().isEmpty() ? null : reading.devices().get(0);
+        List<RGpuSnapshot> gpus = snapshot == null ? null : snapshot.gpu();
+        RGpuSnapshot gpu = gpus == null || gpus.isEmpty() ? null : gpus.getFirst();
         int ix = Panel.interiorX(x);
         int iy = Panel.interiorY(y);
         int iw = Panel.interiorW(width);
@@ -208,12 +203,10 @@ final class DashboardTileDetails {
                 ? gpu.graphicsClockMhz() + " MHz" : null;
         if (gpu != null && iw >= 34 && !gpu.name().isBlank()) {
             StringBuilder titleVal = new StringBuilder(shortGpuName(gpu.name()));
-            if (gpu.utilizationPercent() != null) {
+            if (gpu.utilizationPercent() != null)
                 titleVal.append(" · ").append(percent(gpu.utilizationPercent()));
-            }
-            if (gpu.temperatureCelsius() != null) {
+            if (gpu.temperatureCelsius() != null)
                 titleVal.append(" · ").append(temperature(gpu.temperatureCelsius()));
-            }
             drawSplitTitle(graphics, x, y, width, "GPU", titleVal.toString(), Theme.ink(),
                     clockText, Theme.gpuSeries(), selected);
         } else {
@@ -224,15 +217,14 @@ final class DashboardTileDetails {
                     clockText, Theme.gpuSeries(), selected);
         }
 
-        if (iw < 2 || ih < 1) {
+        if (iw < 2 || ih < 1)
             return;
-        }
-        String tileErr = tileError(snapshot, error, "GPU", reading == null || reading.devices().isEmpty(), false);
+        String tileErr = tileError(snapshot, error, "GPU", gpus == null || gpus.isEmpty(), false);
         if (tileErr != null) {
             Theme.put(graphics, px, iy, pw, tileErr, Theme.critical());
             return;
         }
-        if (reading != null && reading.devices().isEmpty()) {
+        if (gpus != null && gpus.isEmpty()) {
             drawCenteredMuted(graphics, px, iy + ih / 2, pw,
                     pw >= 16 ? "no GPU detected" : "no GPU");
             return;
@@ -241,16 +233,14 @@ final class DashboardTileDetails {
         RGpuSeries series = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
         double[] samples = series.utilization().samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
         int usedRows = 0;
-        if (gpu != null && ih >= 3) {
+        if (gpu != null && ih >= 3)
             usedRows = drawGpuTileDetails(graphics, px, iy, pw, ih, gpu, series);
-        }
 
         int gap = usedRows > 0 && ih - usedRows >= 5 ? 1 : 0;
         int chartY = iy + usedRows + gap;
         int chartH = ih - usedRows - gap;
-        if (chartH < 1) {
+        if (chartH < 1)
             return;
-        }
         if (!hasFiniteSample(samples)) {
             drawCenteredMuted(graphics, px, chartY + chartH / 2, pw,
                     pw >= 20 ? "waiting for samples" : "waiting");
@@ -277,9 +267,8 @@ final class DashboardTileDetails {
             String[] timeLabels) {
         DashboardOverviewRenderer.OverlayRect rect =
                 DashboardOverviewRenderer.computeOverlayRect(new TerminalSize(termWidth, termHeight + 1));
-        if (rect == null) {
+        if (rect == null)
             return;
-        }
         boolean fullWidth = termWidth < 100;
         int ox = rect.x();
         int oy = rect.y();
@@ -292,8 +281,8 @@ final class DashboardTileDetails {
 
         int ix = ox + 2;
         int iw = ow - 4;
-        RGpuReading reading = snapshot == null ? null : snapshot.gpu();
-        RGpuSnapshot gpu = reading == null || reading.devices().isEmpty() ? null : reading.devices().get(0);
+        List<RGpuSnapshot> gpus = snapshot == null ? null : snapshot.gpu();
+        RGpuSnapshot gpu = gpus == null || gpus.isEmpty() ? null : gpus.getFirst();
         if (gpu == null) {
             Theme.put(graphics, ix, oy + 2, iw, "No GPU detected", Theme.inkMuted());
             Theme.put(graphics, ix, oy + oh - 1, iw, "←/→ drill-in   Esc close", Theme.inkMuted());
@@ -306,20 +295,17 @@ final class DashboardTileDetails {
         int limit = ix + iw;
         col = putSegment(graphics, col, oy + 2, limit, shortGpuName(gpu.name()), Theme.ink(), true);
         col = putSegment(graphics, col, oy + 2, limit, "  ·  " + gpu.vendor(), Theme.inkMuted(), false);
-        if (!gpu.pciAddress().isBlank()) {
+        if (!gpu.pciAddress().isBlank())
             col = putSegment(graphics, col, oy + 2, limit, "  " + gpu.pciAddress(), Theme.inkMuted(), false);
-        }
-        if (reading.devices().size() > 1) {
-            col = putSegment(graphics, col, oy + 2, limit, "  (1/" + reading.devices().size() + ")", Theme.inkMuted(), false);
-        }
+        if (gpus.size() > 1)
+            col = putSegment(graphics, col, oy + 2, limit, "  (1/" + gpus.size() + ")", Theme.inkMuted(), false);
         String rightMeta = "Core " + formatMhz(gpu.graphicsClockMhz())
                 + "  ·  Mem " + formatMhz(gpu.memoryClockMhz())
                 + "  ·  Temp " + temperature(gpu.temperatureCelsius())
                 + (gpu.powerWatts() != null
                         ? "  ·  Power " + formatPowerPair(gpu.powerWatts(), gpu.powerLimitWatts()) : "");
-        if (limit - rightMeta.length() >= col + 2) {
+        if (limit - rightMeta.length() >= col + 2)
             Theme.put(graphics, limit - rightMeta.length(), oy + 2, rightMeta.length(), rightMeta, Theme.inkSecondary());
-        }
 
         // Row oy + 3: range tabs + GPU current / avg / peak
         double[] gpuSamples = series.utilization().samples(range);
@@ -358,9 +344,8 @@ final class DashboardTileDetails {
 
         if (cursor >= 0 && cursor < gpuSamples.length && Double.isFinite(gpuSamples[cursor])) {
             String readout = "▸ cursor GPU " + formatDoublePercent(gpuSamples[cursor]);
-            if (cursor < vramSamples.length && Double.isFinite(vramSamples[cursor])) {
+            if (cursor < vramSamples.length && Double.isFinite(vramSamples[cursor]))
                 readout = readout + "   VRAM " + formatDoublePercent(vramSamples[cursor]);
-            }
             Theme.put(graphics, ix, curY, iw, readout, Theme.accent(), true);
             curY++;
         }
@@ -405,16 +390,14 @@ final class DashboardTileDetails {
         int iy = Panel.interiorY(y);
         int iw = Math.max(1, Panel.interiorW(w) - 2);
         int ih = Panel.interiorH(h);
-        if (ih < 1) {
+        if (ih < 1)
             return;
-        }
 
         drawEncDecGauge(g, ix, iy, iw, "ENC", gpu.encoderUtilizationPercent(),
                 series.encoder().samples(range));
-        if (ih >= 2) {
+        if (ih >= 2)
             drawEncDecGauge(g, ix, iy + 1, iw, "DEC", gpu.decoderUtilizationPercent(),
                     series.decoder().samples(range));
-        }
         if (ih >= 3) {
             int col = ix;
             int lim = ix + iw;
@@ -445,9 +428,8 @@ final class DashboardTileDetails {
         int iy = Panel.interiorY(y);
         int iw = Math.max(1, Panel.interiorW(w) - 2);
         int ih = Panel.interiorH(h);
-        if (ih < 1) {
+        if (ih < 1)
             return;
-        }
 
         Double vramPct = gpu.memoryTotalBytes() != null && gpu.memoryTotalBytes() > 0
                 && gpu.memoryUsedBytes() != null
@@ -467,14 +449,12 @@ final class DashboardTileDetails {
             col = putSegment(g, col, iy + 1, lim, "Mem Controller Util  ", Theme.inkMuted(), false);
             putSegment(g, col, iy + 1, lim, percent(memUtil), utilColor, memUtil != null && memUtil >= Theme.CPU_RAM_GPU_WARN);
         }
-        if (ih >= 3) {
+        if (ih >= 3)
             drawPcieRow(g, ix, iy + 2, iw, "PCIe TX", gpu.pcieTxBytesPerSecond(),
                     series.pcieTxKib().samples(range));
-        }
-        if (ih >= 4) {
+        if (ih >= 4)
             drawPcieRow(g, ix, iy + 3, iw, "PCIe RX", gpu.pcieRxBytesPerSecond(),
                     series.pcieRxKib().samples(range));
-        }
     }
 
     private static void drawPcieRow(
@@ -502,16 +482,14 @@ final class DashboardTileDetails {
         String values = formatLoadAverage(load);
         if (hiddenCores > 0) {
             String extra = " (+" + hiddenCores + ")";
-            if (label.length() + values.length() + extra.length() <= w) {
+            if (label.length() + values.length() + extra.length() <= w)
                 values = values + extra;
-            }
         }
         int totalLen = label.length() + values.length();
         if (powerWatts != null) {
             String pwr = formatWatts(powerWatts);
-            if (pwr.length() + 2 + totalLen <= w) {
+            if (pwr.length() + 2 + totalLen <= w)
                 Theme.put(g, x, y, pwr.length(), pwr, Theme.inkSecondary());
-            }
         }
         int drawX = totalLen <= w ? x + w - totalLen : x;
         int lim = x + w;
@@ -527,17 +505,15 @@ final class DashboardTileDetails {
         int rightX = x + colW + 1;
         int rightW = w - colW - 1;
         for (int row = 0; row < h; row++) {
-            if (row < cores.size()) {
+            if (row < cores.size())
                 drawInlineCoreRow(g, x, y + row, colW, cores.get(row),
                         coreSamples(coreHistories, row, cores.get(row)));
-            }
             if (cols == 2) {
                 Theme.put(g, x + colW, y + row, 1, String.valueOf(Theme.V), Theme.baseline());
                 int rightIdx = row + h;
-                if (rightIdx < cores.size()) {
+                if (rightIdx < cores.size())
                     drawInlineCoreRow(g, rightX, y + row, rightW, cores.get(rightIdx),
                             coreSamples(coreHistories, rightIdx, cores.get(rightIdx)));
-                }
             }
         }
     }
@@ -545,9 +521,8 @@ final class DashboardTileDetails {
     private static int drawPerCoreCardGrid(
             TextGraphics g, int x, int y, int w, int h,
             List<RCpuSnapshot.Core> cores, List<TimeSeriesBuffer> coreHistories) {
-        if (cores.isEmpty() || h < 1 || w < 8) {
+        if (cores.isEmpty() || h < 1 || w < 8)
             return 0;
-        }
         int cols = w >= 64 && cores.size() > 8 ? 4 : (w >= 22 && cores.size() > 1 ? 2 : 1);
         int maxRows = Math.min(h, (cores.size() + cols - 1) / cols);
         int cellH = Math.max(1, h / maxRows);
@@ -573,9 +548,8 @@ final class DashboardTileDetails {
                 }
                 if (c < cols - 1) {
                     int divX = cx + cw + sepWidth / 2;
-                    for (int dy = 0; dy < ch; dy++) {
+                    for (int dy = 0; dy < ch; dy++)
                         Theme.put(g, divX, cy + dy, 1, String.valueOf(Theme.V), Theme.hairline());
-                    }
                     cx = cx + cw + sepWidth;
                 }
             }
@@ -597,6 +571,10 @@ final class DashboardTileDetails {
         Theme.put(g, x, y, id.length(), id, Theme.cpuSeries(), true);
         int rightW = pct.length() + (tmp != null ? 1 + tmp.length() : 0);
         int rx = Math.max(x + id.length() + 1, x + w - rightW);
+        int freqBudget = rx - (x + id.length() + 1) - 1;
+        String freq = fitFrequencyHz(core.frequencyHz(), freqBudget);
+        if (freq != null)
+            Theme.put(g, x + id.length() + 1, y, freq.length(), freq, Theme.inkSecondary(), false);
         if (rx < x + w) {
             Theme.put(g, rx, y, Math.min(pct.length(), x + w - rx), pct,
                     Theme.utilizationColor(core.usagePercent()), true);
@@ -606,9 +584,9 @@ final class DashboardTileDetails {
             }
         }
         int graphH = h - 1;
-        if (graphH == 1) {
+        if (graphH == 1)
             Sparkline.draw(g, x, y + 1, w, samples, Theme.cpuGradient(), Theme.BRAILLE);
-        } else {
+        else {
             int plotH = Math.min(graphH, 3);
             LineChart.drawCompact(g, x, y + 1, w, plotH, "%", samples, 100.0,
                     Theme.cpuSeries(), Theme.cpuGradient(), null, Theme.BRAILLE);
@@ -622,12 +600,25 @@ final class DashboardTileDetails {
         Double celsius = core.temperatureCelsius();
         String tmp = celsius != null && w >= 17 ? temperature(celsius) : null;
         int tailLen = pct.length() + (tmp != null ? 1 + tmp.length() : 0);
-        int sparkX = x + id.length() + 1;
-        int sparkW = Math.max(0, w - id.length() - 1 - tailLen - 1);
-        Theme.put(g, x, y, id.length(), id, Theme.cpuSeries(), true);
-        if (sparkW >= 2) {
-            Sparkline.draw(g, sparkX, y, sparkW, samples, Theme.cpuGradient(), Theme.BRAILLE);
+        int baseSparkW = w - id.length() - 1 - tailLen - 1;
+        String freq = null;
+        String fullFreq = formatFrequencyHz(core.frequencyHz());
+        if (fullFreq != null && baseSparkW - (fullFreq.length() + 1) >= 6)
+            freq = fullFreq;
+        else {
+            String compactFreq = formatFrequencyCompactHz(core.frequencyHz());
+            if (compactFreq != null && baseSparkW - (compactFreq.length() + 1) >= 3)
+                freq = compactFreq;
         }
+        Theme.put(g, x, y, id.length(), id, Theme.cpuSeries(), true);
+        int sparkX = x + id.length() + 1;
+        if (freq != null) {
+            Theme.put(g, sparkX, y, freq.length(), freq, Theme.inkSecondary(), false);
+            sparkX += freq.length() + 1;
+        }
+        int sparkW = Math.max(0, x + w - tailLen - 1 - sparkX);
+        if (sparkW >= 2)
+            Sparkline.draw(g, sparkX, y, sparkW, samples, Theme.cpuGradient(), Theme.BRAILLE);
         int rx = Math.max(sparkX, x + w - tailLen);
         if (rx < x + w) {
             Theme.put(g, rx, y, Math.min(pct.length(), x + w - rx), pct,
@@ -642,13 +633,11 @@ final class DashboardTileDetails {
     private static double[] coreSamples(List<TimeSeriesBuffer> coreHistories, int index, RCpuSnapshot.Core core) {
         if (coreHistories != null && index >= 0 && index < coreHistories.size()) {
             double[] samples = coreHistories.get(index).samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
-            if (hasFiniteSample(samples)) {
+            if (hasFiniteSample(samples))
                 return samples;
-            }
         }
-        if (core.usagePercent() != null) {
+        if (core.usagePercent() != null)
             return new double[]{core.usagePercent(), core.usagePercent()};
-        }
         return new double[0];
     }
 
@@ -668,9 +657,8 @@ final class DashboardTileDetails {
                     formatGiBShort(mem.usedBytes()) + "G (" + percent(usedPct) + ")",
                     Theme.memorySeries(), true);
             col = putSegment(g, col, y, limit, " · Avail ", Theme.inkMuted(), false);
-        } else {
+        } else
             col = putSegment(g, col, y, limit, "Avail ", Theme.inkMuted(), false);
-        }
         col = putSegment(g, col, y, limit,
                 formatGiBShort(mem.availableBytes()) + "G (" + percent(availPct) + ")",
                 Theme.good(), true);
@@ -758,11 +746,10 @@ final class DashboardTileDetails {
             }
             int remaining = barW - filled;
             if (remaining > 0) {
-                if (hasPositiveFiniteSample(history)) {
+                if (hasPositiveFiniteSample(history))
                     Sparkline.draw(g, barX + filled, y, remaining, history, Theme.baseline(), Theme.BRAILLE);
-                } else {
+                else
                     Theme.put(g, barX + filled, y, remaining, "─".repeat(remaining), Theme.baseline());
-                }
             }
         }
         int rx = Math.max(x + label.length() + 1, x + w - pctStr.length());
@@ -772,9 +759,8 @@ final class DashboardTileDetails {
     }
 
     private static void drawCenteredMuted(TextGraphics g, int x, int y, int w, String text) {
-        if (w <= 0 || text == null || text.isEmpty()) {
+        if (w <= 0 || text == null || text.isEmpty())
             return;
-        }
         int cx = x + Math.max(0, (w - text.length()) / 2);
         Theme.put(g, cx, y, Math.max(0, x + w - cx), text, Theme.inkMuted());
     }
@@ -788,9 +774,8 @@ final class DashboardTileDetails {
             String label, String valueText, TextColor valueColor,
             String rightText, TextColor rightColor, boolean selected) {
         int budget = width - 4;
-        if (budget <= 0) {
+        if (budget <= 0)
             return;
-        }
         TextColor labelColor = selected ? Theme.accent()
                 : (rightColor != null ? rightColor : Theme.inkSecondary());
         String prefix = selected ? " ▸ " : " ";
@@ -824,93 +809,97 @@ final class DashboardTileDetails {
     }
 
     static String shortGpuName(String rawName) {
-        if (rawName == null || rawName.isBlank()) {
+        if (rawName == null || rawName.isBlank())
             return "GPU";
-        }
         String trimmed = rawName.trim();
         int open = trimmed.indexOf('[');
         int close = trimmed.indexOf(']', open + 1);
         if (open >= 0 && close > open + 1) {
             String inside = trimmed.substring(open + 1, close).trim();
-            if (!inside.isEmpty()) {
+            if (!inside.isEmpty())
                 return inside;
-            }
         }
         return trimmed;
     }
 
     static String formatFrequencyHz(Long hz) {
-        if (hz == null || hz <= 0) {
+        if (hz == null || hz <= 0)
             return null;
-        }
-        if (hz >= 1_000_000_000L) {
+        if (hz >= 1_000_000_000L)
             return String.format(Locale.US, "%.1f GHz", hz / 1_000_000_000.0);
-        }
         return (hz / 1_000_000L) + " MHz";
     }
 
+    private static String formatFrequencyCompactHz(Long hz) {
+        if (hz == null || hz <= 0)
+            return null;
+        if (hz >= 1_000_000_000L)
+            return String.format(Locale.US, "%.1fG", hz / 1_000_000_000.0);
+        return (hz / 1_000_000L) + "M";
+    }
+
+    static String fitFrequencyHz(Long hz, int maxWidth) {
+        if (hz == null || hz <= 0 || maxWidth <= 0)
+            return null;
+        String full = formatFrequencyHz(hz);
+        if (full != null && full.length() <= maxWidth)
+            return full;
+        String compact = formatFrequencyCompactHz(hz);
+        if (compact != null && compact.length() <= maxWidth)
+            return compact;
+        return null;
+    }
+
     static String formatWatts(Double watts) {
-        if (watts == null) {
+        if (watts == null)
             return "n/a";
-        }
         return watts < 100.0
                 ? String.format(Locale.US, "%.2fW", watts)
                 : String.format(Locale.US, "%.0fW", watts);
     }
 
     static String formatLoadAverage(RCpuSnapshot.LoadAverage load) {
-        if (load == null) {
+        if (load == null)
             return "n/a";
-        }
         return formatLoadPart(load.oneMinute()) + " "
                 + formatLoadPart(load.fiveMinutes()) + " "
                 + formatLoadPart(load.fifteenMinutes());
     }
 
     static String formatByteRate(Long bytesPerSecond) {
-        if (bytesPerSecond == null) {
+        if (bytesPerSecond == null)
             return "n/a";
-        }
-        if (bytesPerSecond >= BYTES_PER_GIB) {
+        if (bytesPerSecond >= BYTES_PER_GIB)
             return String.format(Locale.US, "%.1f GiB/s", bytesPerSecond / BYTES_PER_GIB);
-        }
-        if (bytesPerSecond >= BYTES_PER_MIB) {
+        if (bytesPerSecond >= BYTES_PER_MIB)
             return String.format(Locale.US, "%.1f MiB/s", bytesPerSecond / BYTES_PER_MIB);
-        }
-        if (bytesPerSecond >= BYTES_PER_KIB) {
+        if (bytesPerSecond >= BYTES_PER_KIB)
             return String.format(Locale.US, "%.0f KiB/s", bytesPerSecond / BYTES_PER_KIB);
-        }
         return bytesPerSecond + " B/s";
     }
 
     static String formatBytesBinary(Long bytes) {
-        if (bytes == null) {
+        if (bytes == null)
             return "n/a";
-        }
-        if (bytes >= BYTES_PER_GIB) {
+        if (bytes >= BYTES_PER_GIB)
             return String.format(Locale.US, "%.2f GiB", bytes / BYTES_PER_GIB);
-        }
-        if (bytes >= BYTES_PER_MIB) {
+        if (bytes >= BYTES_PER_MIB)
             return String.format(Locale.US, "%.0f MiB", bytes / BYTES_PER_MIB);
-        }
         return String.format(Locale.US, "%.0f KiB", bytes / BYTES_PER_KIB);
     }
 
     static String formatVramUsed(RGpuSnapshot gpu) {
-        if (gpu.memoryUsedBytes() == null) {
+        if (gpu.memoryUsedBytes() == null)
             return "n/a";
-        }
         String base = formatBytesBinary(gpu.memoryUsedBytes());
-        if (gpu.memoryTotalBytes() != null && gpu.memoryTotalBytes() > 0) {
+        if (gpu.memoryTotalBytes() != null && gpu.memoryTotalBytes() > 0)
             return base + " (" + percent(ratio(gpu.memoryUsedBytes(), gpu.memoryTotalBytes())) + ")";
-        }
         return base;
     }
 
     static String formatPowerPair(Double watts, Double limitWatts) {
-        if (watts == null) {
+        if (watts == null)
             return "n/a";
-        }
         String cur = String.format(Locale.US, "%.1fW", watts);
         return limitWatts != null && limitWatts > 0
                 ? cur + "/" + String.format(Locale.US, "%.0fW", limitWatts)
@@ -926,31 +915,26 @@ final class DashboardTileDetails {
     }
 
     private static String formatVramPairCompact(RGpuSnapshot gpu) {
-        if (gpu.memoryUsedBytes() == null && gpu.memoryTotalBytes() == null) {
+        if (gpu.memoryUsedBytes() == null && gpu.memoryTotalBytes() == null)
             return "n/a";
-        }
         String used = gpu.memoryUsedBytes() == null ? "n/a" : formatBytesCompact(gpu.memoryUsedBytes());
         String total = gpu.memoryTotalBytes() == null ? "n/a" : formatBytesCompact(gpu.memoryTotalBytes());
-        if (gpu.memoryUsedBytes() != null && gpu.memoryTotalBytes() != null && gpu.memoryTotalBytes() > 0) {
+        if (gpu.memoryUsedBytes() != null && gpu.memoryTotalBytes() != null && gpu.memoryTotalBytes() > 0)
             return used + "/" + total + "(" + percent(ratio(gpu.memoryUsedBytes(), gpu.memoryTotalBytes())) + ")";
-        }
         return used + "/" + total;
     }
 
     private static String formatBytesCompact(long bytes) {
-        if (bytes >= BYTES_PER_GIB) {
+        if (bytes >= BYTES_PER_GIB)
             return String.format(Locale.US, "%.1fG", bytes / BYTES_PER_GIB);
-        }
-        if (bytes >= BYTES_PER_MIB) {
+        if (bytes >= BYTES_PER_MIB)
             return String.format(Locale.US, "%.0fM", bytes / BYTES_PER_MIB);
-        }
         return String.format(Locale.US, "%.0fK", bytes / BYTES_PER_KIB);
     }
 
     private static String formatSwapSummary(RMemorySnapshot mem) {
-        if (mem.swapTotalBytes() <= 0) {
+        if (mem.swapTotalBytes() <= 0)
             return "Swap off";
-        }
         double pct = ratio(mem.swapUsedBytes(), mem.swapTotalBytes());
         return "Swap " + formatGiBShort(mem.swapUsedBytes()) + "/"
                 + formatGiBShort(mem.swapTotalBytes()) + "G (" + percent(pct) + ")";
@@ -965,27 +949,23 @@ final class DashboardTileDetails {
     }
 
     private static String shortCpuModel(String model) {
-        if (model == null || model.isBlank()) {
+        if (model == null || model.isBlank())
             return "";
-        }
         String trimmed = model.replace("(R)", "").replace("(TM)", "").replace("CPU", "").trim();
         int atIdx = trimmed.indexOf('@');
-        if (atIdx > 0) {
+        if (atIdx > 0)
             trimmed = trimmed.substring(0, atIdx).trim();
-        }
         trimmed = trimmed.replaceAll("\\s{2,}", " ");
-        if (trimmed.startsWith("Intel Core ")) {
+        if (trimmed.startsWith("Intel Core "))
             trimmed = trimmed.substring("Intel Core ".length()).trim();
-        }
         return trimmed;
     }
 
     private static double[] normalizeToPercent(double[] samples) {
         double max = 1.0;
         for (double value : samples) {
-            if (Double.isFinite(value) && value > max) {
+            if (Double.isFinite(value) && value > max)
                 max = value;
-            }
         }
         double[] out = new double[samples.length];
         for (int index = 0; index < samples.length; index++) {
@@ -997,9 +977,8 @@ final class DashboardTileDetails {
 
     private static int putSegment(
             TextGraphics g, int col, int y, int limit, String text, TextColor color, boolean bold) {
-        if (text == null || text.isEmpty() || col >= limit) {
+        if (text == null || text.isEmpty() || col >= limit)
             return col;
-        }
         String clipped = Theme.clipToWidth(text, limit - col);
         Theme.put(g, col, y, clipped.length(), clipped, color, bold);
         return col + clipped.length();
@@ -1016,25 +995,21 @@ final class DashboardTileDetails {
     }
 
     private static boolean hasFiniteSample(double[] samples) {
-        if (samples == null) {
+        if (samples == null)
             return false;
-        }
         for (double sample : samples) {
-            if (Double.isFinite(sample)) {
+            if (Double.isFinite(sample))
                 return true;
-            }
         }
         return false;
     }
 
     private static boolean hasPositiveFiniteSample(double[] samples) {
-        if (samples == null) {
+        if (samples == null)
             return false;
-        }
         for (double sample : samples) {
-            if (Double.isFinite(sample) && sample > 0) {
+            if (Double.isFinite(sample) && sample > 0)
                 return true;
-            }
         }
         return false;
     }

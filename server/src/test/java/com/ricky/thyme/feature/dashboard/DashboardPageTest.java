@@ -15,7 +15,6 @@ import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
 import com.ricky.thyme.exec.ICommandRunner;
 import com.ricky.thyme.feature.disk.RDiskSnapshot;
-import com.ricky.thyme.feature.gpu.RGpuReading;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.services.ServiceProvider;
@@ -158,9 +157,8 @@ class DashboardPageTest {
                 filesystem("/"), filesystem("/home"), filesystem("/media/usb"),
                 filesystem("/mnt/a"))), null, Map.of());
 
-        for (int index = 0; index < 6; index++) {
+        for (int index = 0; index < 6; index++)
             page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        }
         assertEquals(6, page.testSelectedCard());
         page.handleKey(new KeyStroke(KeyType.Enter));
         assertTrue(page.testShowingDetails());
@@ -223,9 +221,8 @@ class DashboardPageTest {
             screen.refresh();
             StringBuilder text = new StringBuilder();
             for (int row = 0; row < size.getRows(); row++) {
-                for (int column = 0; column < size.getColumns(); column++) {
+                for (int column = 0; column < size.getColumns(); column++)
                     text.append(terminal.getCharacter(column, row).getCharacter());
-                }
             }
             assertTrue(text.toString().contains("↓1"));
             assertTrue(text.toString().contains("↑0"));
@@ -237,9 +234,8 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
         page.updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
 
-        for (int index = 0; index < 20; index++) {
+        for (int index = 0; index < 20; index++)
             page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        }
 
         assertEquals(6, page.testSelectedCard());
     }
@@ -393,10 +389,8 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(
                 null,
                 null,
-                () -> new RGpuReading(
-                        List.of(new RGpuSnapshot("NVIDIA", "RTX 4090", "0000:01:00.0",
-                                10.0, null, null, gpuTemp.get(), null, null, null, null)),
-                        List.of()),
+                () -> List.of(new RGpuSnapshot("NVIDIA", "RTX 4090", "0000:01:00.0",
+                        10.0, null, null, gpuTemp.get(), null, null, null, null)),
                 null,
                 null,
                 null);
@@ -531,7 +525,7 @@ class DashboardPageTest {
                 2_000_000_000L, 500_000_000L, 42.0, 30.0, 75.0, 139L, 405L,
                 18.0, 14.0, 6.0, 244L * 1024, 585L * 1024);
         DashboardPage page = DashboardPage.testCreate(
-                null, null, () -> new RGpuReading(List.of(gpu), List.of()), null, null, null);
+                null, null, () -> List.of(gpu), null, null, null);
 
         page.sampleGpu();
         RGpuSeries series = page.testGpuSeries();

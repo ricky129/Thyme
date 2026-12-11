@@ -13,23 +13,20 @@ public final class PageRegistry implements AutoCloseable {
     private int activeIndex;
 
     public PageRegistry(List<Entry> entries) {
-        if (entries == null || entries.isEmpty()) {
+        if (entries == null || entries.isEmpty())
             throw new IllegalArgumentException("the page registry requires at least one page");
-        }
         Set<String> ids = new HashSet<>();
         for (Entry entry : entries) {
-            if (entry == null || entry.id().isBlank() || entry.page() == null || !ids.add(entry.id())) {
+            if (entry == null || entry.id().isBlank() || entry.page() == null || !ids.add(entry.id()))
                 throw new IllegalArgumentException("page entries must have unique ids and non-null pages");
-            }
         }
         this.entries = List.copyOf(entries);
     }
 
     public static PageRegistry of(Page... pages) {
         List<Entry> entries = new ArrayList<>();
-        for (int index = 0; index < pages.length; index++) {
+        for (int index = 0; index < pages.length; index++)
             entries.add(new Entry("page-" + (index + 1), pages[index]));
-        }
         return new PageRegistry(entries);
     }
 
@@ -58,25 +55,21 @@ public final class PageRegistry implements AutoCloseable {
     }
 
     public boolean select(int index) {
-        if (index < 0 || index >= entries.size() || index == activeIndex) {
+        if (index < 0 || index >= entries.size() || index == activeIndex)
             return false;
-        }
         activeIndex = index;
         return true;
     }
 
     public boolean handleNavigation(KeyStroke key) {
-        if (key == null) {
+        if (key == null)
             return false;
-        }
-        if (key.getKeyType() == KeyType.Tab || key.getKeyType() == KeyType.ReverseTab) {
+        if (key.getKeyType() == KeyType.Tab || key.getKeyType() == KeyType.ReverseTab)
             return move(key.getKeyType() == KeyType.ReverseTab ? -1 : 1);
-        }
         if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
             char character = key.getCharacter();
-            if (character >= '1' && character <= '9') {
+            if (character >= '1' && character <= '9')
                 return select(character - '1');
-            }
         }
         return false;
     }
@@ -89,9 +82,8 @@ public final class PageRegistry implements AutoCloseable {
     public void close() {
         Set<Page> closed = new HashSet<>();
         for (Entry entry : entries) {
-            if (closed.add(entry.page())) {
+            if (closed.add(entry.page()))
                 entry.page().close();
-            }
         }
     }
 

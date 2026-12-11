@@ -63,14 +63,12 @@ public final class Overlay {
         if (lines != null) {
             int start = Math.max(0, scrollOffset);
             int row = 0;
-            for (int i = start; i < lines.size() && row < ih; i++, row++) {
+            for (int i = start; i < lines.size() && row < ih; i++, row++)
                 Theme.put(g, ix, iy + row, iw, lines.get(i), Theme.inkSecondary());
-            }
         }
 
         // Footer hint
-        if (footer != null) {
+        if (footer != null)
             Theme.put(g, ix, iy + ih, iw, footer, Theme.inkMuted());
-        }
     }
 }

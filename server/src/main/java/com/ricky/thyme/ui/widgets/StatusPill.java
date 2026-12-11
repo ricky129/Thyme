@@ -35,9 +35,8 @@ public final class StatusPill {
         if (width <= 0) return;
         g.setForegroundColor(color);
         g.putString(x, y, DOT);
-        if (label != null && !label.isEmpty() && width > 2) {
+        if (label != null && !label.isEmpty() && width > 2)
             Theme.put(g, x + 2, y, width - 2, label, Theme.inkSecondary());
-        }
     }
 
     /**

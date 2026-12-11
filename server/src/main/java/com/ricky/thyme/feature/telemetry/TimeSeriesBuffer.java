@@ -62,9 +62,8 @@ public final class TimeSeriesBuffer {
     public TimeSeriesBuffer() { this(Duration.ofSeconds(1)); }
 
     public TimeSeriesBuffer(Duration tickInterval) {
-        if (tickInterval == null || tickInterval.isZero() || tickInterval.isNegative()) {
+        if (tickInterval == null || tickInterval.isZero() || tickInterval.isNegative())
             throw new IllegalArgumentException("tickInterval must be positive");
-        }
         this.tickInterval = tickInterval;
     }
 

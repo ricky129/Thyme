@@ -84,9 +84,8 @@ public final class ServerMain {
         // which always contains the host's "proc" and "sys" directories. This preserves the
         // original behaviour when the server was started via the wrapper scripts that
         // exported THYME_HOST_ROOT=$(pwd).
-        if (hostRootValue == null || hostRootValue.isBlank()) {
+        if (hostRootValue == null || hostRootValue.isBlank())
             hostRootValue = "/";
-        }
         Path hostRoot = Path.of(hostRootValue).toAbsolutePath().normalize();
         Path proc = hostRoot.resolve("proc");
         Path sys = hostRoot.resolve("sys");

@@ -32,20 +32,17 @@ public final class SvgIconRasterizer {
 
     /** Rasterizes the SVG, or returns {@code null} when it has no usable path data. */
     public static Sprite rasterize(String svg) {
-        if (svg == null || svg.isBlank()) {
+        if (svg == null || svg.isBlank())
             return null;
-        }
         double[] viewBox = viewBox(svg);
         List<List<double[]>> subpaths = new ArrayList<>();
         Matcher matcher = PATH.matcher(svg);
         while (matcher.find()) {
-            if (!parsePath(matcher.group(2), subpaths)) {
+            if (!parsePath(matcher.group(2), subpaths))
                 return null;
-            }
         }
-        if (subpaths.isEmpty()) {
+        if (subpaths.isEmpty())
             return null;
-        }
         boolean[][] grid = new boolean[GRID][GRID];
         boolean any = false;
         for (int row = 0; row < GRID; row++) {
@@ -55,9 +52,8 @@ public final class SvgIconRasterizer {
                     for (int sx = 0; sx < SUPERSAMPLE; sx++) {
                         double px = viewBox[0] + (col + (sx + 0.5) / SUPERSAMPLE) / GRID * viewBox[2];
                         double py = viewBox[1] + (row + (sy + 0.5) / SUPERSAMPLE) / GRID * viewBox[3];
-                        if (inside(subpaths, px, py)) {
+                        if (inside(subpaths, px, py))
                             hits++;
-                        }
                     }
                 }
                 grid[row][col] = hits * 2 >= SUPERSAMPLE * SUPERSAMPLE;
@@ -69,17 +65,14 @@ public final class SvgIconRasterizer {
 
     /** Builds a sprite from twelve rows of twelve characters, {@code '#'} meaning filled. */
     public static Sprite fromBitmap(String[] rows) {
-        if (rows == null || rows.length != GRID) {
+        if (rows == null || rows.length != GRID)
             throw new IllegalArgumentException("bitmap must have 12 rows");
-        }
         boolean[][] grid = new boolean[GRID][GRID];
         for (int row = 0; row < GRID; row++) {
-            if (rows[row].length() != GRID) {
+            if (rows[row].length() != GRID)
                 throw new IllegalArgumentException("bitmap rows must have 12 columns");
-            }
-            for (int col = 0; col < GRID; col++) {
+            for (int col = 0; col < GRID; col++)
                 grid[row][col] = rows[row].charAt(col) == '#';
-            }
         }
         return encode(grid);
     }
@@ -91,12 +84,10 @@ public final class SvgIconRasterizer {
             if (parts.length == 4) {
                 try {
                     double[] box = new double[4];
-                    for (int index = 0; index < 4; index++) {
+                    for (int index = 0; index < 4; index++)
                         box[index] = Double.parseDouble(parts[index]);
-                    }
-                    if (box[2] > 0 && box[3] > 0) {
+                    if (box[2] > 0 && box[3] > 0)
                         return box;
-                    }
                 } catch (NumberFormatException ignored) {
                     // Fall back to the Simple Icons default below.
                 }
@@ -113,9 +104,8 @@ public final class SvgIconRasterizer {
                 double[] a = subpath.get(index);
                 double[] b = subpath.get((index + 1) % count);
                 if (a[1] > py != b[1] > py
-                        && px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0]) {
+                        && px < (b[0] - a[0]) * (py - a[1]) / (b[1] - a[1]) + a[0])
                     inside = !inside;
-                }
             }
         }
         return inside;
@@ -129,9 +119,8 @@ public final class SvgIconRasterizer {
                 int bits = 0;
                 for (int dy = 0; dy < 4; dy++) {
                     for (int dx = 0; dx < 2; dx++) {
-                        if (grid[cellRow * 4 + dy][cellCol * 2 + dx]) {
+                        if (grid[cellRow * 4 + dy][cellCol * 2 + dx])
                             bits |= dx == 0 ? LEFT_DOTS[dy] : RIGHT_DOTS[dy];
-                        }
                     }
                 }
                 line.append(bits == 0 ? ' ' : (char) (0x2800 + bits));
@@ -144,9 +133,8 @@ public final class SvgIconRasterizer {
                 int filled = 0;
                 for (int dy = 0; dy < 2; dy++) {
                     for (int dx = 0; dx < 2; dx++) {
-                        if (grid[row * 2 + dy][col * 2 + dx]) {
+                        if (grid[row * 2 + dy][col * 2 + dx])
                             filled++;
-                        }
                     }
                 }
                 blocks[row][col] = filled >= 2;
@@ -180,9 +168,8 @@ public final class SvgIconRasterizer {
 
         void skipSeparators() {
             while (pos < text.length()
-                    && (Character.isWhitespace(text.charAt(pos)) || text.charAt(pos) == ',')) {
+                    && (Character.isWhitespace(text.charAt(pos)) || text.charAt(pos) == ','))
                 pos++;
-            }
         }
 
         boolean eof() {
@@ -201,43 +188,35 @@ public final class SvgIconRasterizer {
         double number() {
             skipSeparators();
             int start = pos;
-            if (pos < text.length() && (text.charAt(pos) == '-' || text.charAt(pos) == '+')) {
+            if (pos < text.length() && (text.charAt(pos) == '-' || text.charAt(pos) == '+'))
                 pos++;
-            }
-            while (pos < text.length() && Character.isDigit(text.charAt(pos))) {
+            while (pos < text.length() && Character.isDigit(text.charAt(pos)))
                 pos++;
-            }
             if (pos < text.length() && text.charAt(pos) == '.') {
                 pos++;
-                while (pos < text.length() && Character.isDigit(text.charAt(pos))) {
+                while (pos < text.length() && Character.isDigit(text.charAt(pos)))
                     pos++;
-                }
             }
             if (pos < text.length() && (text.charAt(pos) == 'e' || text.charAt(pos) == 'E')) {
                 int save = pos;
                 pos++;
-                if (pos < text.length() && (text.charAt(pos) == '-' || text.charAt(pos) == '+')) {
+                if (pos < text.length() && (text.charAt(pos) == '-' || text.charAt(pos) == '+'))
                     pos++;
-                }
                 int digits = pos;
-                while (pos < text.length() && Character.isDigit(text.charAt(pos))) {
+                while (pos < text.length() && Character.isDigit(text.charAt(pos)))
                     pos++;
-                }
-                if (digits == pos) {
+                if (digits == pos)
                     pos = save;
-                }
             }
-            if (start == pos) {
+            if (start == pos)
                 throw new NumberFormatException("number expected at " + pos);
-            }
             return Double.parseDouble(text.substring(start, pos));
         }
 
         boolean flag() {
             skipSeparators();
-            if (pos >= text.length() || text.charAt(pos) != '0' && text.charAt(pos) != '1') {
+            if (pos >= text.length() || text.charAt(pos) != '0' && text.charAt(pos) != '1')
                 throw new NumberFormatException("flag expected at " + pos);
-            }
             boolean value = text.charAt(pos) == '1';
             pos++;
             return value;
@@ -279,13 +258,12 @@ public final class SvgIconRasterizer {
                     previous = 'Z';
                     continue;
                 }
-            } else if (command == 0 || command == 'z' || command == 'Z') {
+            } else if (command == 0 || command == 'z' || command == 'Z')
                 throw new NumberFormatException("unexpected number");
-            } else if (command == 'M') {
+            else if (command == 'M')
                 command = 'L';
-            } else if (command == 'm') {
+            else if (command == 'm')
                 command = 'l';
-            }
             boolean relative = Character.isLowerCase(command);
             char upper = Character.toUpperCase(command);
             double ox = relative ? cx : 0;
@@ -298,9 +276,8 @@ public final class SvgIconRasterizer {
                 case 'M' -> {
                     double x = scanner.number() + ox;
                     double y = scanner.number() + oy;
-                    if (current != null) {
+                    if (current != null)
                         subpaths.add(current);
-                    }
                     current = new ArrayList<>();
                     current.add(new double[]{x, y});
                     cx = x;
@@ -387,9 +364,8 @@ public final class SvgIconRasterizer {
             }
             previous = upper;
         }
-        if (current != null) {
+        if (current != null)
             subpaths.add(current);
-        }
     }
 
     private static void cubic(List<double[]> out, double x0, double y0, double x1, double y1,
@@ -440,9 +416,8 @@ public final class SvgIconRasterizer {
         double numerator = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p;
         double denominator = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
         double coefficient = Math.sqrt(Math.max(0, numerator / denominator));
-        if (large == sweep) {
+        if (large == sweep)
             coefficient = -coefficient;
-        }
         double cxp = coefficient * rx * y1p / ry;
         double cyp = -coefficient * ry * x1p / rx;
         double centerX = cos * cxp - sin * cyp + (x0 + x) / 2;
@@ -453,11 +428,10 @@ public final class SvgIconRasterizer {
         double vy = (-y1p - cyp) / ry;
         double theta = Math.atan2(uy, ux);
         double delta = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
-        if (!sweep && delta > 0) {
+        if (!sweep && delta > 0)
             delta -= 2 * Math.PI;
-        } else if (sweep && delta < 0) {
+        else if (sweep && delta < 0)
             delta += 2 * Math.PI;
-        }
         int steps = 12;
         for (int step = 1; step <= steps; step++) {
             double t = theta + delta * step / steps;

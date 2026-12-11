@@ -54,15 +54,13 @@ public final class OshiCpuProvider {
 
     private RCpuSnapshot.LoadAverage readLoadAverage() {
         double[] raw = processor.getSystemLoadAverage(3);
-        if (raw == null || raw.length < 3) {
+        if (raw == null || raw.length < 3)
             return null;
-        }
         Double one = nonNegative(raw[0]);
         Double five = nonNegative(raw[1]);
         Double fifteen = nonNegative(raw[2]);
-        if (one == null && five == null && fifteen == null) {
+        if (one == null && five == null && fifteen == null)
             return null;
-        }
         return new RCpuSnapshot.LoadAverage(one, five, fifteen);
     }
 

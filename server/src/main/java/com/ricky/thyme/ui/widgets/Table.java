@@ -75,13 +75,12 @@ public final class Table {
         for (int c = 0; c < colWidths.length && col < x + totalW; c++) {
             String cell = (c < cells.length && cells[c] != null) ? cells[c] : "";
             int cw = Math.min(colWidths[c], x + totalW - col);
-            if (selected) {
+            if (selected)
                 Theme.put(g, col, y, cw, cell, Theme.accent(), true);
-            } else if (isData) {
+            else if (isData)
                 Theme.put(g, col, y, cw, cell, Theme.inkSecondary());
-            } else {
+            else
                 Theme.put(g, col, y, cw, cell, Theme.inkMuted(), true);
-            }
             col += cw + 1; // 1-column separator
         }
     }

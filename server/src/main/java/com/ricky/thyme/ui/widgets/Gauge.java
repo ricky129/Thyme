@@ -105,13 +105,11 @@ public final class Gauge {
                     double ratio = barWidth <= 1 ? 0.5 : (double) i / (barWidth - 1);
                     Theme.put(g, col + i, y, 1, FULL, gradient.at(ratio));
                 }
-            } else {
+            } else
                 Theme.put(g, col, y, filled, FULL.repeat(filled), barColor);
-            }
         }
-        if (filled < barWidth) {
+        if (filled < barWidth)
             Theme.put(g, col + filled, y, barWidth - filled, EMPTY.repeat(barWidth - filled), Theme.baseline());
-        }
         col += barWidth + 1;
 
         if (formatted != null) {

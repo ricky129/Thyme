@@ -33,9 +33,8 @@ public final class MetricScheduler implements AutoCloseable {
     // Registers a series. Cadence must be a positive whole number of seconds.
     public synchronized void register(TimeSeriesBuffer buffer, Duration cadence, DoubleSupplier provider) {
         long seconds = cadence.toSeconds();
-        if (seconds <= 0 || cadence.toNanos() != seconds * TICK_NANOS) {
+        if (seconds <= 0 || cadence.toNanos() != seconds * TICK_NANOS)
             throw new IllegalArgumentException("Cadence must be a positive whole number of seconds");
-        }
         series.add(new Series(buffer, seconds, provider));
     }
 

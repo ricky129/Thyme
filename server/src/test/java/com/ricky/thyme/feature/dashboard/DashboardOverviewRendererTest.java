@@ -10,7 +10,6 @@ import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
 import com.ricky.thyme.feature.cpu.RCpuSnapshot;
-import com.ricky.thyme.feature.gpu.RGpuReading;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
@@ -205,7 +204,7 @@ class DashboardOverviewRendererTest {
                 2L * 1024 * 1024 * 1024, 159L * 1024 * 1024, 24.0, 28.4, 75.0, 139L, 405L,
                 18.0, 14.0, 6.0, 244L * 1024, 585L * 1024);
         RDashboardSnapshot rich = new RDashboardSnapshot(
-                Instant.now(), cpu, memory, new RGpuReading(List.of(gpu), List.of()),
+                Instant.now(), cpu, memory, List.of(gpu),
                 null, List.of(), Map.of());
         List<TimeSeriesBuffer> coreHistories = List.of(history(11), history(8), history(5), history(8));
         RGpuSeries gpuSeries = new RGpuSeries(
@@ -225,6 +224,8 @@ class DashboardOverviewRendererTest {
             String text = terminalText(terminal);
             // CPU Variant A details
             assertTrue(text.contains("2.6 GHz"), "CPU tile must show highest current frequency");
+            assertTrue(text.contains("2.4 GHz") && text.contains("2.2 GHz") && text.contains("2.5 GHz"),
+                    "CPU tile must show per-core frequencies");
             assertTrue(text.contains("7.13W"), "CPU tile must show package power");
             assertTrue(text.contains("C0") && text.contains("C3"), "CPU tile must show per-core stats");
             assertTrue(text.contains("Load avg: 0.39 0.63 0.61"), "CPU tile must show load averages");
@@ -316,6 +317,100 @@ class DashboardOverviewRendererTest {
         }
     }
 
+    @Test
+    void rendersPerCoreFrequenciesOnHomepageAndPerCoreDrillIn() throws IOException {
+        RCpuSnapshot cpu = new RCpuSnapshot(
+                "Intel(R) Core(TM) i3-9100F CPU @ 3.60GHz", "amd64", 4, 8.0, 26.0,
+                List.of(
+                        new RCpuSnapshot.Core(0, 11.0, 2_400_000_000L, 25.0),
+                        new RCpuSnapshot.Core(1, 8.0, 2_600_000_000L, 26.0),
+                        new RCpuSnapshot.Core(2, 5.0, 2_200_000_000L, 26.0),
+                        new RCpuSnapshot.Core(3, 8.0, 2_500_000_000L, 26.0)),
+                7.13,
+                new RCpuSnapshot.LoadAverage(0.39, 0.63, 0.61));
+        RDashboardSnapshot snap = new RDashboardSnapshot(Instant.now(), cpu,
+                new RMemorySnapshot(16L * 1024 * 1024 * 1024, 11L * 1024 * 1024 * 1024, 0, 0),
+                null, null, List.of(), Map.of());
+        List<TimeSeriesBuffer> coreHistories = List.of(history(11), history(8), history(5), history(8));
+
+        // Compact homepage (80x24) shows compact per-core frequencies
+        TerminalSize compactHome = new TerminalSize(80, 24);
+        DefaultVirtualTerminal homeTerm = new DefaultVirtualTerminal(compactHome);
+        try (Screen screen = new TerminalScreen(homeTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), compactHome, snap,
+                    history(8), history(69), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, coreHistories, 0, new int[]{-1, -1, -1, -1}, List.of(), false,
+                    false, "", -1, false, false, 0);
+            screen.refresh();
+            String text = terminalText(homeTerm);
+            assertTrue(text.contains("2.4G") && text.contains("2.6G")
+                    && text.contains("2.2G") && text.contains("2.5G"),
+                    "Compact homepage CPU tile must show compact per-core frequencies");
+        }
+
+        // Per-core drill-in at 120x35 (full LineChart branch)
+        TerminalSize wide = new TerminalSize(120, 35);
+        DefaultVirtualTerminal drillTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(drillTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
+                    history(8), history(69), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    true, false, coreHistories, 2, new int[]{-1, -1, -1, -1}, List.of(), false,
+                    false, "", -1, false, false, 0);
+            screen.refresh();
+            String text = terminalText(drillTerm);
+            assertTrue(text.contains("2.4 GHz") && text.contains("2.6 GHz")
+                    && text.contains("2.2 GHz") && text.contains("2.5 GHz"),
+                    "Per-core drill-in must show each core's frequency");
+            assertTrue(text.contains("active core 2 (2.2 GHz)"),
+                    "Per-core drill-in summary must show active core frequency");
+        }
+
+        // Per-core drill-in at compact heights (Panel+Sparkline and 1-row fallback branches)
+        for (TerminalSize compactSize : List.of(new TerminalSize(80, 24), new TerminalSize(80, 16))) {
+            DefaultVirtualTerminal compactDrill = new DefaultVirtualTerminal(compactSize);
+            try (Screen screen = new TerminalScreen(compactDrill)) {
+                screen.startScreen();
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), compactSize, snap,
+                        history(8), history(69), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                        new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                        new EventLogBuffer(), null, 0, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                        true, false, coreHistories, 1, new int[]{-1, -1, -1, -1}, List.of(), false,
+                        false, "", -1, false, false, 0));
+                screen.refresh();
+                String text = terminalText(compactDrill);
+                assertTrue(text.contains("2.4 GHz") || text.contains("2.4G"),
+                        "Compact per-core drill-in at " + compactSize + " must show per-core frequency");
+            }
+        }
+
+        // Missing per-core frequencies must not render 0 MHz or n/a on core labels
+        RCpuSnapshot noFreqCpu = new RCpuSnapshot("test cpu", "x86_64", 2, 10.0, 40.0,
+                List.of(new RCpuSnapshot.Core(0, 10.0, null, 40.0),
+                        new RCpuSnapshot.Core(1, 10.0, null, 40.0)));
+        RDashboardSnapshot noFreqSnap = new RDashboardSnapshot(Instant.now(), noFreqCpu,
+                new RMemorySnapshot(100, 50, 0, 0), null, null, List.of(), Map.of());
+        DefaultVirtualTerminal noFreqTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(noFreqTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, noFreqSnap,
+                    history(10), history(50), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    true, false, List.of(history(10), history(10)), 0, new int[]{-1, -1}, List.of(),
+                    false, false, "", -1, false, false, 0);
+            screen.refresh();
+            String text = terminalText(noFreqTerm);
+            assertFalse(text.contains("0 MHz"));
+            assertFalse(text.contains("active core 0 ("));
+        }
+    }
+
     private static int occurrences(String text, String value) {
         int count = 0;
         int offset = 0;
@@ -345,9 +440,8 @@ class DashboardOverviewRendererTest {
         StringBuilder text = new StringBuilder();
         TerminalSize size = terminal.getTerminalSize();
         for (int row = 0; row < size.getRows(); row++) {
-            for (int column = 0; column < size.getColumns(); column++) {
+            for (int column = 0; column < size.getColumns(); column++)
                 text.append(terminal.getCharacter(column, row).getCharacter());
-            }
         }
         return text.toString();
     }

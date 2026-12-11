@@ -231,10 +231,9 @@ public final class LinuxDiskProvider implements IDiskProvider {
             List<String> backing,
             Map<String, Counters> current,
             long nowNanos) {
-        if (backing.isEmpty() || previousSampleNanos == 0 || nowNanos <= previousSampleNanos) {
+        if (backing.isEmpty() || previousSampleNanos == 0 || nowNanos <= previousSampleNanos)
             return new RDiskSnapshot.Filesystem(source, mountPoint, type, total, available, used,
                     backing, null, null, null, null, null);
-        }
         long elapsed = nowNanos - previousSampleNanos;
         double readRate = 0;
         double writeRate = 0;
@@ -259,10 +258,9 @@ public final class LinuxDiskProvider implements IDiskProvider {
             writeMillis += after.writeMillis - before.writeMillis;
             measured++;
         }
-        if (measured == 0) {
+        if (measured == 0)
             return new RDiskSnapshot.Filesystem(source, mountPoint, type, total, available, used,
                     backing, null, null, null, null, null);
-        }
         return new RDiskSnapshot.Filesystem(
                 source, mountPoint, type, total, available, used, backing,
                 readRate, writeRate, utilization / measured,

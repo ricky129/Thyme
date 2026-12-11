@@ -8,11 +8,7 @@ public interface IGpuTelemetryBackend {
         return false;
     }
 
-    default String findDevice(String pciBusId) {
-        return null;
-    }
-
-    default String findDeviceByName(String cardName) {
+    default String findDevice(String cardName) {
         return null;
     }
 
@@ -28,23 +24,11 @@ public interface IGpuTelemetryBackend {
         return -1L;
     }
 
-    default double getTemperature(String deviceId) {
-        return -1.0;
-    }
-
-    default double getPowerDraw(String deviceId) {
-        return -1.0;
-    }
-
     default double getPowerLimit(String deviceId) {
         return -1.0;
     }
 
     default long getCoreClockMhz(String deviceId) {
-        return -1L;
-    }
-
-    default long getMemoryClockMhz(String deviceId) {
         return -1L;
     }
 

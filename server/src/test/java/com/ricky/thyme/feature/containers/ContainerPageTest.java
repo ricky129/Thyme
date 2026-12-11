@@ -102,9 +102,8 @@ class ContainerPageTest {
         ContainerPage page = ContainerPage.testCreate(dummyProvider);
         injectContainers(page, sampleList);
 
-        for (TerminalSize size : SIZES) {
+        for (TerminalSize size : SIZES)
             writeSnapshot("containers-list", size, page);
-        }
 
         Path standard = Path.of("target", "ui-snapshots", "containers-list-120x35.txt");
         assertTrue(Files.exists(standard));
@@ -148,9 +147,8 @@ class ContainerPageTest {
         // Move to line 1 with ArrowDown to test selection and expansion of long line
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
 
-        for (TerminalSize size : SIZES) {
+        for (TerminalSize size : SIZES)
             writeSnapshot("containers-detail", size, page);
-        }
 
         Path detailStandard = Path.of("target", "ui-snapshots", "containers-detail-120x35.txt");
         assertTrue(Files.exists(detailStandard));
@@ -170,9 +168,8 @@ class ContainerPageTest {
 
         // Request action to verify confirm overlay
         page.handleKey(new KeyStroke('s', false, false));
-        for (TerminalSize size : SIZES) {
+        for (TerminalSize size : SIZES)
             writeSnapshot("containers-confirm", size, page);
-        }
 
         Path confirmStandard = Path.of("target", "ui-snapshots", "containers-confirm-120x35.txt");
         assertTrue(Files.exists(confirmStandard));
@@ -267,11 +264,10 @@ class ContainerPageTest {
 
     private static List<RContainerSnapshot> many(int count) {
         List<RContainerSnapshot> list = new ArrayList<>();
-        for (int index = 0; index < count; index++) {
+        for (int index = 0; index < count; index++)
             list.add(new RContainerSnapshot(id(index), "svc-" + index, "acme/svc" + index,
                     index % 3 == 2 ? "exited" : "running", "Up", "1h", index % 4, null,
                     "1.0%", "10MiB / 1GiB", "1%", "0B / 0B", "0B / 0B", "1"));
-        }
         return list;
     }
 
@@ -525,9 +521,8 @@ class ContainerPageTest {
             for (int row = 0; row < size.getRows(); row++) {
                 for (int col = 0; col < size.getColumns(); col++) {
                     var ch = terminal.getCharacter(col, row);
-                    if (ch.getCharacter() == '›') {
+                    if (ch.getCharacter() == '›')
                         return ch.getForegroundColor();
-                    }
                 }
             }
         }
@@ -553,9 +548,8 @@ class ContainerPageTest {
             screen.refresh();
             StringBuilder sb = new StringBuilder();
             for (int row = 0; row < size.getRows(); row++) {
-                for (int col = 0; col < size.getColumns(); col++) {
+                for (int col = 0; col < size.getColumns(); col++)
                     sb.append(terminal.getCharacter(col, row).getCharacter());
-                }
                 sb.append('\n');
             }
             Files.writeString(dir.resolve(prefix + "-" + size.getColumns() + "x" + size.getRows() + ".txt"), sb.toString());

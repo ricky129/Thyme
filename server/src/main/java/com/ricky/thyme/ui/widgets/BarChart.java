@@ -88,9 +88,8 @@ public final class BarChart {
             }
 
             // Value
-            if (fmt != null && valueW > 0) {
+            if (fmt != null && valueW > 0)
                 Theme.put(g, x + labelW + 1 + barW + 1, ry, valueW, fmt, color, true);
-            }
         }
     }
 }

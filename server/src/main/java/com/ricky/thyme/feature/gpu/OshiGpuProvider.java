@@ -5,14 +5,32 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import oshi.SystemInfo;
+import oshi.hardware.GpuStats;
 import oshi.hardware.GraphicsCard;
 
-public final class OshiGpuProvider implements IGPUProvider {
+public final class OshiGpuProvider implements AutoCloseable {
 
-    record TCard(GraphicsCard gpu, IGpuTelemetryBackend backend) {
-        TCard {
-            Objects.requireNonNull(gpu, "gpu");
-            Objects.requireNonNull(backend, "backend");
+    static final class TCard {
+
+        final GraphicsCard gpu;
+        final IGpuTelemetryBackend backend;
+        final GpuStats stats;
+        private boolean deviceResolved;
+        private String deviceId;
+
+        TCard(GraphicsCard gpu, IGpuTelemetryBackend backend) {
+            this.gpu = Objects.requireNonNull(gpu, "gpu");
+            this.backend = Objects.requireNonNull(backend, "backend");
+            this.stats = openStatsSession(gpu);
+        }
+
+        synchronized String resolveDeviceId() {
+            if (!deviceResolved) {
+                if (backend.isAvailable())
+                    deviceId = backend.findDevice(gpu.getName());
+                deviceResolved = true;
+            }
+            return deviceId;
         }
     }
 
@@ -38,87 +56,93 @@ public final class OshiGpuProvider implements IGPUProvider {
 
     static IGpuTelemetryBackend selectBackend(GraphicsCard gpu) {
         Objects.requireNonNull(gpu, "gpu");
-        String vendor = safeLower(gpu.getVendor());
-
-        return switch (vendor) {
-            case String s when s.contains("nvidia") || s.contains("10de") ->
-                new NvidiaGPUProvider();
-            case String s when s.contains("amd") || s.contains("1002") || s.matches(".*\\bati\\b.*") ->
-                new AMDGPUProvider();
-            case String s when s.contains("intel") || s.contains("8086") ->
-                new IntelGPUProvider();
+        return switch (normalizeVendor(gpu.getVendor())) {
+            case "NVIDIA" ->
+                new NvidiaExtended();
+            case "AMD" ->
+                new AmdExtended();
+            case "Intel" ->
+                new IntelExtended();
             default ->
                 IGpuTelemetryBackend.UNSUPPORTED;
         };
     }
 
-    @Override
-    public RGpuReading read() {
+    public List<RGpuSnapshot> read() {
         List<RGpuSnapshot> devices = new ArrayList<>();
         List<String> errors = new ArrayList<>();
-        for (TCard card : cards) {
-            readCard(card.gpu(), card.backend(), devices, errors);
-        }
-        return new RGpuReading(devices, errors);
+        for (TCard card : cards)
+            readCard(card, devices, errors);
+        if (devices.isEmpty() && !errors.isEmpty())
+            throw new IllegalStateException(String.join("; ", errors));
+        return List.copyOf(devices);
     }
 
-    private static void readCard(
-            GraphicsCard gpu,
-            IGpuTelemetryBackend backend,
-            List<RGpuSnapshot> devices,
-            List<String> errors) {
+    @Override
+    public void close() {
+        for (TCard card : cards) {
+            if (card.stats != null && !card.stats.isClosed())
+                card.stats.close();
+        }
+    }
+
+    private static GpuStats openStatsSession(GraphicsCard gpu) {
+        try {
+            return gpu.createStatsSession();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static void readCard(TCard card, List<RGpuSnapshot> devices, List<String> errors) {
+        GraphicsCard gpu = card.gpu;
+        IGpuTelemetryBackend backend = card.backend;
+        GpuStats stats = card.stats;
         String vendor = normalizeVendor(gpu.getVendor());
         String name = resolveName(gpu.getName(), vendor);
         try {
-            String deviceId = null;
-            if (backend.isAvailable()) {
-                deviceId = backend.findDeviceByName(gpu.getName());
-                if (deviceId == null) {
-                    deviceId = backend.findDevice(null);
-                }
-            }
+            String deviceId = card.resolveDeviceId();
             String pciAddress = resolvePciAddress(deviceId, gpu.getDeviceId());
-            if (deviceId == null) {
+            boolean hasStats = stats != null && !stats.isClosed();
+            if (!hasStats && deviceId == null) {
                 devices.add(new RGpuSnapshot(
-                        vendor,
-                        name,
-                        pciAddress,
-                        null,
-                        positiveOrNull(gpu.getVRam()),
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null));
+                        vendor, name, pciAddress, null, positiveOrNull(gpu.getVRam()),
+                        null, null, null, null, null, null));
                 return;
             }
 
-            Long memoryTotalBytes = nonNegativeLong(backend.getVramTotal(deviceId));
-            if (memoryTotalBytes == null) {
-                memoryTotalBytes = positiveOrNull(gpu.getVRam());
-            }
-            Long memoryUsedBytes = nonNegativeLong(backend.getVramUsed(deviceId));
-            if (memoryTotalBytes != null && memoryUsedBytes != null && memoryUsedBytes > memoryTotalBytes) {
+            Double utilization = firstNonNull(
+                    hasStats ? validPercentage(stats.getGpuUtilization()) : null,
+                    deviceId != null ? validPercentage(backend.getGpuUtilization(deviceId)) : null);
+            Long memoryTotalBytes = firstNonNull(
+                    deviceId != null ? nonNegativeLong(backend.getVramTotal(deviceId)) : null,
+                    positiveOrNull(gpu.getVRam()));
+            Long memoryUsedBytes = firstNonNull(
+                    hasStats ? nonNegativeLong(stats.getVramUsed()) : null,
+                    deviceId != null ? nonNegativeLong(backend.getVramUsed(deviceId)) : null);
+            if (memoryTotalBytes != null && memoryUsedBytes != null && memoryUsedBytes > memoryTotalBytes)
                 memoryUsedBytes = null;
-            }
+            Long coreClockMhz = firstNonNull(
+                    hasStats ? nonNegativeLong(stats.getCoreClockMhz()) : null,
+                    deviceId != null ? nonNegativeLong(backend.getCoreClockMhz(deviceId)) : null);
+
             devices.add(new RGpuSnapshot(
                     vendor,
                     name,
                     pciAddress,
-                    validPercentage(backend.getGpuUtilization(deviceId)),
+                    utilization,
                     memoryTotalBytes,
                     memoryUsedBytes,
-                    nonNegativeDouble(backend.getTemperature(deviceId)),
-                    nonNegativeDouble(backend.getPowerDraw(deviceId)),
-                    nonNegativeDouble(backend.getPowerLimit(deviceId)),
-                    nonNegativeLong(backend.getCoreClockMhz(deviceId)),
-                    nonNegativeLong(backend.getMemoryClockMhz(deviceId)),
-                    validPercentage(backend.getMemoryUtilization(deviceId)),
-                    validPercentage(backend.getEncoderUtilization(deviceId)),
-                    validPercentage(backend.getDecoderUtilization(deviceId)),
-                    nonNegativeLong(backend.getPcieTxBytesPerSecond(deviceId)),
-                    nonNegativeLong(backend.getPcieRxBytesPerSecond(deviceId))));
+                    hasStats ? nonNegativeDouble(stats.getTemperature()) : null,
+                    hasStats ? nonNegativeDouble(stats.getPowerDraw()) : null,
+                    deviceId != null ? nonNegativeDouble(backend.getPowerLimit(deviceId)) : null,
+                    coreClockMhz,
+                    hasStats ? nonNegativeLong(stats.getMemoryClockMhz()) : null,
+                    deviceId != null ? validPercentage(backend.getMemoryUtilization(deviceId)) : null,
+                    deviceId != null ? validPercentage(backend.getEncoderUtilization(deviceId)) : null,
+                    deviceId != null ? validPercentage(backend.getDecoderUtilization(deviceId)) : null,
+                    deviceId != null ? nonNegativeLong(backend.getPcieTxBytesPerSecond(deviceId)) : null,
+                    deviceId != null ? nonNegativeLong(backend.getPcieRxBytesPerSecond(deviceId)) : null));
         } catch (RuntimeException e) {
             String message = e.getMessage() == null || e.getMessage().isBlank()
                     ? e.getClass().getSimpleName()
@@ -127,34 +151,37 @@ public final class OshiGpuProvider implements IGPUProvider {
         }
     }
 
+    private static <T> T firstNonNull(T primary, T fallback) {
+        return primary != null ? primary : fallback;
+    }
+
     private static String normalizeVendor(String rawVendor) {
-        if (rawVendor == null || rawVendor.isBlank()) {
+        if (rawVendor == null || rawVendor.isBlank())
             return "Unknown";
-        }
         String lower = rawVendor.trim().toLowerCase(Locale.ROOT);
-        if (lower.contains("nvidia") || lower.contains("10de")) {
+        if (lower.contains("nvidia") || lower.contains("10de"))
             return "NVIDIA";
-        }
-        if (lower.contains("amd") || lower.contains("1002") || lower.matches(".*\\bati\\b.*")) {
+        if (lower.contains("amd") || lower.contains("1002") || lower.matches(".*\\bati\\b.*"))
             return "AMD";
-        }
-        if (lower.contains("intel") || lower.contains("8086")) {
+        if (lower.contains("intel") || lower.contains("8086"))
             return "Intel";
-        }
         return rawVendor.trim();
     }
 
     private static String resolveName(String rawName, String vendor) {
-        if (rawName != null && !rawName.isBlank()) {
+        if (rawName != null && !rawName.isBlank())
             return rawName.trim();
-        }
         return vendor + " GPU";
     }
 
     private static String resolvePciAddress(String deviceId, String fallbackDeviceId) {
         if (deviceId != null && !deviceId.isBlank()) {
             String slot = LinuxDrmSysfs.readPciSlotName(deviceId);
-            return slot != null ? slot : deviceId.trim();
+            if (slot != null)
+                return slot;
+            String trimmed = deviceId.trim();
+            if (!trimmed.matches("\\d+"))
+                return trimmed;
         }
         return fallbackDeviceId != null ? fallbackDeviceId.trim() : "";
     }
@@ -173,9 +200,5 @@ public final class OshiGpuProvider implements IGPUProvider {
 
     private static Long positiveOrNull(long value) {
         return value > 0 ? value : null;
-    }
-
-    private static String safeLower(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.ROOT);
     }
 }

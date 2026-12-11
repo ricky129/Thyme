@@ -35,9 +35,8 @@ public final class Shell {
     }
 
     public Shell(PageRegistry registry) {
-        if (registry == null) {
+        if (registry == null)
             throw new IllegalArgumentException("the shell requires a page registry");
-        }
         this.registry = registry;
     }
 
@@ -55,31 +54,27 @@ public final class Shell {
             try {
                 while (running) {
                     KeyStroke key = screen.pollInput();
-                    if (key != null) {
+                    if (key != null)
                         running = handleKey(key, background);
-                    }
 
                     long now = System.nanoTime();
                     TerminalSize terminalSize = currentTerminalSize(screen);
                     lastTerminalSize = terminalSize;
                     boolean resized = !terminalSize.equals(lastSize);
-                    if (resized) {
+                    if (resized)
                         lastSize = terminalSize;
-                    }
                     if (resized || registry.active().consumeDirty() || now >= nextPeriodicRender) {
                         TextGraphics g = screen.newTextGraphics();
                         registry.active().render(g, terminalSize);
-                        if (helpActive.get()) {
+                        if (helpActive.get())
                             drawHelpOverlay(g, terminalSize);
-                        }
                         screen.refresh();
                         nextPeriodicRender = now + MAX_RENDER_DELAY_NANOS;
                     }
                     LockSupport.parkNanos(30_000_000L);
 
-                    if (Thread.currentThread().isInterrupted()) {
+                    if (Thread.currentThread().isInterrupted())
                         running = false;
-                    }
                 }
             } finally {
                 registry.active().onHide();
@@ -139,9 +134,8 @@ public final class Shell {
 
         if (key.getKeyType() == KeyType.Character && key.getCharacter() != null
                 && (key.getCharacter() == 'q' || key.getCharacter() == 'Q')) {
-            if (registry.isRoot()) {
+            if (registry.isRoot())
                 return false;
-            }
             returnToRoot(background, previous);
             return true;
         }
@@ -171,21 +165,19 @@ public final class Shell {
         String[] labels = new String[entries.size()];
         for (int index = 0; index < entries.size(); index++) {
             PageRegistry.Entry entry = entries.get(index);
-            if ("overview".equals(entry.id())) {
+            if ("overview".equals(entry.id()))
                 labels[index] = "Home";
-            } else if ("containers".equals(entry.id())) {
+            else if ("containers".equals(entry.id()))
                 labels[index] = "Containers";
-            } else {
+            else
                 labels[index] = entry.page().title();
-            }
         }
         return labels;
     }
 
     private void returnToRoot(java.util.concurrent.Executor background, Page previous) {
-        if (registry.returnToRoot()) {
+        if (registry.returnToRoot())
             switchToSelected(background, previous);
-        }
     }
 
     private void switchToSelected(java.util.concurrent.Executor background, Page previous) {
@@ -215,11 +207,10 @@ public final class Shell {
         lines.add("");
         lines.add(registry.active().title() + " Shortcuts:");
         List<String> contextual = registry.active().helpLines();
-        if (contextual.isEmpty()) {
+        if (contextual.isEmpty())
             lines.add("  No page-specific shortcuts.");
-        } else {
+        else
             lines.addAll(contextual);
-        }
 
         int maxW = Math.min(68, termW - 4);
         int maxH = Math.min(lines.size() + 4, termH - 2);

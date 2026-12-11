@@ -28,9 +28,8 @@ final class EventsOverlayRenderer {
     }
 
     static List<EventLogBuffer.Event> filteredNewestFirst(EventLogBuffer eventLog, String eventFilter) {
-        if (eventLog == null) {
+        if (eventLog == null)
             return List.of();
-        }
         String query = eventFilter == null || eventFilter.isBlank()
                 ? null : eventFilter.toLowerCase(Locale.ROOT);
         List<EventLogBuffer.Event> snapshot = eventLog.snapshot();
@@ -39,9 +38,8 @@ final class EventsOverlayRenderer {
             EventLogBuffer.Event event = snapshot.get(index);
             if (query == null
                     || event.message().toLowerCase(Locale.ROOT).contains(query)
-                    || event.severity().name().toLowerCase(Locale.ROOT).contains(query)) {
+                    || event.severity().name().toLowerCase(Locale.ROOT).contains(query))
                 result.add(event);
-            }
         }
         return List.copyOf(result);
     }
@@ -56,9 +54,8 @@ final class EventsOverlayRenderer {
             int selectedIndex) {
         DashboardOverviewRenderer.OverlayRect rect =
                 DashboardOverviewRenderer.computeOverlayRect(new TerminalSize(termWidth, termHeight));
-        if (rect == null) {
+        if (rect == null)
             return;
-        }
         boolean fullWidth = termWidth < 100;
         int ox = rect.x();
         int oy = rect.y();
@@ -73,9 +70,8 @@ final class EventsOverlayRenderer {
         int ix = ox + 2;
         int iy = oy + 2;
         int iw = ow - 4;
-        if (iw < 8 || oh < 6) {
+        if (iw < 8 || oh < 6)
             return;
-        }
 
         List<EventLogBuffer.Event> items = filteredNewestFirst(eventLog, eventFilter);
         int critical = 0;
@@ -86,6 +82,7 @@ final class EventsOverlayRenderer {
                 case CRITICAL -> critical++;
                 case WARM -> warm++;
                 case GOOD -> good++;
+                default -> throw new IllegalStateException("Unexpected severity: " + event.severity());
             }
         }
 
@@ -110,9 +107,8 @@ final class EventsOverlayRenderer {
         if (items.isEmpty()) {
             String empty = hasFilter ? "No matching events" : "No events recorded yet.";
             Theme.put(graphics, ix, iy, iw, empty, Theme.inkMuted());
-        } else {
+        } else
             drawScrollableEvents(graphics, ix, iy, iw, listRows, items, selectedIndex);
-        }
 
         graphics.setBackgroundColor(Theme.surface());
         String actions = filteringEvents
@@ -145,9 +141,8 @@ final class EventsOverlayRenderer {
 
         int halfRemaining = Math.max(0, (maxRows - selectedHeight) / 2);
         int start = Math.max(0, sel - halfRemaining);
-        if (start + maxRows - selectedHeight + 1 > items.size()) {
+        if (start + maxRows - selectedHeight + 1 > items.size())
             start = Math.max(0, items.size() - (maxRows - selectedHeight + 1));
-        }
 
         int curY = y;
         int remaining = maxRows;
@@ -186,12 +181,10 @@ final class EventsOverlayRenderer {
 
     private static List<String> wrapText(String text, int width) {
         String clean = Theme.sanitize(text);
-        if (clean.isBlank()) {
+        if (clean.isBlank())
             return List.of("");
-        }
-        if (width <= 0) {
+        if (width <= 0)
             return List.of(clean);
-        }
         List<String> lines = new ArrayList<>();
         int length = clean.length();
         int offset = 0;
@@ -205,9 +198,8 @@ final class EventsOverlayRenderer {
 
     private static int putPiece(
             TextGraphics graphics, int col, int y, int limit, String text, TextColor color, boolean bold) {
-        if (col >= limit || text == null || text.isEmpty()) {
+        if (col >= limit || text == null || text.isEmpty())
             return col;
-        }
         String clipped = Theme.clipToWidth(text, limit - col);
         Theme.put(graphics, col, y, clipped.length(), clipped, color, bold);
         return col + clipped.length();

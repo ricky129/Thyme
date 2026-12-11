@@ -65,9 +65,8 @@ class StatCardTest {
     private static boolean hasSparkline(DefaultVirtualTerminal terminal, int row) {
         for (int column = 0; column < terminal.getTerminalSize().getColumns(); column++) {
             char character = terminal.getCharacter(column, row).getCharacter();
-            if (character >= '▁' && character <= '█') {
+            if (character >= '▁' && character <= '█')
                 return true;
-            }
         }
         return false;
     }

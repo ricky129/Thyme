@@ -109,9 +109,8 @@ public final class StatCard {
         }
 
         // Row 2: caption (muted)
-        if (ih >= 3 && caption != null) {
+        if (ih >= 3 && caption != null)
             Theme.put(g, ix, iy + 2, iw, caption, Theme.inkMuted());
-        }
     }
 
     /**

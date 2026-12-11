@@ -30,9 +30,8 @@ class LineChartTest {
             for (int row = CHART_Y; row < CHART_Y + CHART_H; row++) {
                 for (int col = CHART_X; col < CHART_X + CHART_W; col++) {
                     char character = terminal[0].getCharacter(col, row).getCharacter();
-                    if (character >= 0x2800 && character <= 0x28FF) {
+                    if (character >= 0x2800 && character <= 0x28FF)
                         braille++;
-                    }
                     assertFalse(character == '█', "braille plot must not draw solid blocks");
                 }
             }
@@ -51,9 +50,8 @@ class LineChartTest {
             for (int row = CHART_Y; row < CHART_Y + CHART_H; row++) {
                 for (int col = CHART_X; col < CHART_X + CHART_W; col++) {
                     char c = terminal[0].getCharacter(col, row).getCharacter();
-                    if (c >= 0x2800 && c <= 0x28FF) {
+                    if (c >= 0x2800 && c <= 0x28FF)
                         braille++;
-                    }
                 }
             }
             assertTrue(braille > 0);
@@ -70,9 +68,8 @@ class LineChartTest {
 
             boolean block = false;
             for (int row = CHART_Y; row < CHART_Y + CHART_H; row++) {
-                for (int col = CHART_X; col < CHART_X + CHART_W; col++) {
+                for (int col = CHART_X; col < CHART_X + CHART_W; col++)
                     block |= terminal[0].getCharacter(col, row).getCharacter() == '█';
-                }
             }
             assertTrue(block, "block fallback should draw solid columns");
         }
@@ -123,9 +120,8 @@ class LineChartTest {
             screen.refresh();
 
             StringBuilder bottom = new StringBuilder();
-            for (int col = 0; col < 40; col++) {
+            for (int col = 0; col < 40; col++)
                 bottom.append(terminal[0].getCharacter(col, 11).getCharacter());
-            }
             String labels = bottom.toString();
             assertTrue(labels.contains("-15m"));
             assertTrue(labels.contains("now"));
@@ -162,9 +158,8 @@ class LineChartTest {
                     new String[]{"-15m", "-10m", "-5m", "now"}, true);
             screen.refresh();
             StringBuilder row7 = new StringBuilder();
-            for (int col = 0; col < 38; col++) {
+            for (int col = 0; col < 38; col++)
                 row7.append(terminal[0].getCharacter(col, 7).getCharacter());
-            }
             assertTrue(row7.toString().contains("-15m"));
             assertTrue(row7.toString().contains("now"));
         }
@@ -178,9 +173,8 @@ class LineChartTest {
             for (int row = 0; row < 2; row++) {
                 for (int col = 0; col < 21; col++) {
                     char ch = miniTerminal[0].getCharacter(col, row).getCharacter();
-                    if (ch >= 0x2800 && ch <= 0x28FF) {
+                    if (ch >= 0x2800 && ch <= 0x28FF)
                         braille++;
-                    }
                 }
             }
             assertTrue(braille > 0, "axisless compact chart should draw braille dots");
@@ -198,9 +192,8 @@ class LineChartTest {
                     100, new String[]{"-15m", "now"}, true);
             screen.refresh();
             StringBuilder row7 = new StringBuilder();
-            for (int col = 0; col < 38; col++) {
+            for (int col = 0; col < 38; col++)
                 row7.append(terminal[0].getCharacter(col, 7).getCharacter());
-            }
             assertTrue(row7.toString().contains("-15m"));
             assertTrue(row7.toString().contains("now"));
         }
@@ -215,9 +208,8 @@ class LineChartTest {
             for (int row = 0; row < 2; row++) {
                 for (int col = 0; col < 21; col++) {
                     char ch = mini[0].getCharacter(col, row).getCharacter();
-                    if (ch >= 0x2800 && ch <= 0x28FF) {
+                    if (ch >= 0x2800 && ch <= 0x28FF)
                         braille++;
-                    }
                 }
             }
             assertTrue(braille > 0);
@@ -234,9 +226,8 @@ class LineChartTest {
 
     private static double[] ramp(int length) {
         double[] samples = new double[length];
-        for (int index = 0; index < length; index++) {
+        for (int index = 0; index < length; index++)
             samples[index] = index * 100.0 / Math.max(1, length - 1);
-        }
         return samples;
     }
 }

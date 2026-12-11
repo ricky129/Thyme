@@ -180,9 +180,9 @@ public final class ContainerPage extends Page {
         if (pendingAction != null) {
             if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
                 char ch = Character.toLowerCase(key.getCharacter());
-                if (ch == 'y') {
+                if (ch == 'y')
                     executePendingAction();
-                } else if (ch == 'n') {
+                else if (ch == 'n') {
                     pendingAction = null;
                     message.set("Action cancelled");
                 }
@@ -216,9 +216,8 @@ public final class ContainerPage extends Page {
             return;
         }
 
-        if (key.getKeyType() != KeyType.Character || key.getCharacter() == null) {
+        if (key.getKeyType() != KeyType.Character || key.getCharacter() == null)
             return;
-        }
 
         char ch = Character.toLowerCase(key.getCharacter());
         switch (ch) {
@@ -229,15 +228,13 @@ public final class ContainerPage extends Page {
             case 'r' -> requestAction("restart");
             case 's' -> {
                 RContainerSnapshot c = selectedContainer();
-                if (c != null && "running".equalsIgnoreCase(c.state())) {
+                if (c != null && "running".equalsIgnoreCase(c.state()))
                     requestAction("stop");
-                }
             }
             case 'a' -> {
                 RContainerSnapshot c = selectedContainer();
-                if (c != null && !"running".equalsIgnoreCase(c.state())) {
+                if (c != null && !"running".equalsIgnoreCase(c.state()))
                     requestAction("start");
-                }
             }
             case 'b', 'q' -> {
                 details = false;
@@ -249,13 +246,11 @@ public final class ContainerPage extends Page {
     }
 
     private void handleMouse(MouseAction mouse) {
-        if (!mouse.isMouseDown() || mouse.getButton() != 1 || filtering || pendingAction != null) {
+        if (!mouse.isMouseDown() || mouse.getButton() != 1 || filtering || pendingAction != null)
             return;
-        }
         TerminalSize size = lastRenderSize.get();
-        if (size == null || mouse.getPosition() == null) {
+        if (size == null || mouse.getPosition() == null)
             return;
-        }
         int col = mouse.getPosition().getColumn();
         int row = mouse.getPosition().getRow();
         if (details) {
@@ -286,16 +281,13 @@ public final class ContainerPage extends Page {
         int count = filteredContainers().size();
         int cols = columns();
         selected.updateAndGet(value -> {
-            if (dx != 0) {
+            if (dx != 0)
                 return Math.max(0, Math.min(Math.max(0, count - 1), value + dx));
-            }
-            if (dy < 0) {
+            if (dy < 0)
                 return value >= cols ? value - cols : value;
-            }
             int next = value + cols;
-            if (next < count) {
+            if (next < count)
                 return next;
-            }
             int lastRowStart = Math.max(0, (count - 1) / cols * cols);
             return value < lastRowStart ? count - 1 : value;
         });
@@ -323,23 +315,21 @@ public final class ContainerPage extends Page {
     }
 
     private void handleListCharacter(KeyStroke key) {
-        if (key.getCharacter() == null) {
+        if (key.getCharacter() == null)
             return;
-        }
         char ch = Character.toLowerCase(key.getCharacter());
-        if (ch == 'j') {
+        if (ch == 'j')
             moveSelection(0, 1);
-        } else if (ch == 'k') {
+        else if (ch == 'k')
             moveSelection(0, -1);
-        } else if (ch == 'h') {
+        else if (ch == 'h')
             moveSelection(-1, 0);
-        } else if (ch == 'l') {
+        else if (ch == 'l')
             moveSelection(1, 0);
-        } else if (ch == 'r') {
+        else if (ch == 'r')
             refresh();
-        } else if (ch == '/') {
+        else if (ch == '/')
             filtering = true;
-        }
     }
 
     private void handleFilterKey(KeyStroke key) {
@@ -365,38 +355,33 @@ public final class ContainerPage extends Page {
 
     private List<RContainerSnapshot> filteredContainers() {
         List<RContainerSnapshot> list = containers.get();
-        if (filterQuery.isEmpty()) {
+        if (filterQuery.isEmpty())
             return list;
-        }
         String q = filterQuery.toLowerCase(Locale.ROOT);
         List<RContainerSnapshot> result = new ArrayList<>();
         for (RContainerSnapshot c : list) {
             if ((c.name() != null && c.name().toLowerCase(Locale.ROOT).contains(q))
                     || (c.image() != null && c.image().toLowerCase(Locale.ROOT).contains(q))
-                    || (c.state() != null && c.state().toLowerCase(Locale.ROOT).contains(q))) {
+                    || (c.state() != null && c.state().toLowerCase(Locale.ROOT).contains(q)))
                 result.add(c);
-            }
         }
         return result;
     }
 
     private void scrollLogLine(int delta) {
         String logText = logs.get();
-        if (logText == null) {
+        if (logText == null)
             return;
-        }
         List<String> lines = logText.lines().toList();
-        if (lines.isEmpty()) {
+        if (lines.isEmpty())
             return;
-        }
         selectedLogLine.updateAndGet(idx -> Math.max(0, Math.min(idx + delta, lines.size() - 1)));
     }
 
     private void switchContainer(int delta) {
         List<RContainerSnapshot> list = filteredContainers();
-        if (list.isEmpty()) {
+        if (list.isEmpty())
             return;
-        }
         int next = (selected.get() + delta + list.size()) % list.size();
         selected.set(next);
         syncSelectedId();
@@ -419,21 +404,18 @@ public final class ContainerPage extends Page {
                 try {
                     List<RContainerSnapshot> next = provider.list();
                     Map<String, RContainerSnapshot> previous = new HashMap<>();
-                    for (RContainerSnapshot item : containers.get()) {
+                    for (RContainerSnapshot item : containers.get())
                         previous.put(item.id(), item);
-                    }
                     for (RContainerSnapshot item : next) {
                         RContainerSnapshot old = previous.get(item.id());
                         String state = item.state().toLowerCase(Locale.ROOT);
                         if (old != null && !old.state().equalsIgnoreCase(item.state())
-                                && ("exited".equals(state) || "stopped".equals(state))) {
+                                && ("exited".equals(state) || "stopped".equals(state)))
                             eventLog.add(new EventLogBuffer.Event(Instant.now(), EventLogBuffer.Severity.WARM,
                                     "Container " + item.name() + " stopped"));
-                        }
-                        if (old != null && item.restartCount() > old.restartCount()) {
+                        if (old != null && item.restartCount() > old.restartCount())
                             eventLog.add(new EventLogBuffer.Event(Instant.now(), EventLogBuffer.Severity.WARM,
                                     "Container " + item.name() + " restarted"));
-                        }
                     }
                     containers.set(next);
                     syncIconsIfNeeded();
@@ -463,15 +445,13 @@ public final class ContainerPage extends Page {
     private void syncIconsIfNeeded() {
         Executor executor = background.get();
         if (executor == null || !iconCache.needsSync(containers.get())
-                || !syncingIcons.compareAndSet(false, true)) {
+                || !syncingIcons.compareAndSet(false, true))
             return;
-        }
         try {
             executor.execute(() -> {
                 try {
-                    if (iconCache.sync(containers.get())) {
+                    if (iconCache.sync(containers.get()))
                         invalidate();
-                    }
                 } finally {
                     syncingIcons.set(false);
                 }
@@ -483,9 +463,8 @@ public final class ContainerPage extends Page {
 
     private void requestAction(String action) {
         RContainerSnapshot container = selectedContainer();
-        if (container == null) {
+        if (container == null)
             return;
-        }
         pendingAction = action;
         message.set("Confirm " + action + " for " + container.name() + "? Press y / n");
     }
@@ -494,13 +473,11 @@ public final class ContainerPage extends Page {
         String action = pendingAction;
         RContainerSnapshot container = selectedContainer();
         pendingAction = null;
-        if (action == null || container == null) {
+        if (action == null || container == null)
             return;
-        }
         Executor executor = background.get();
-        if (executor == null) {
+        if (executor == null)
             return;
-        }
         message.set(action + " in progress...");
         executor.execute(() -> {
             try {
@@ -527,9 +504,8 @@ public final class ContainerPage extends Page {
                                     nowRunning ? item.blockIo() : null,
                                     nowRunning ? item.processCount() : null,
                                     item.icon()));
-                        } else {
+                        } else
                             updated.add(item);
-                        }
                     }
                     containers.set(List.copyOf(updated));
                     syncSelectedIndexFromId();
@@ -551,9 +527,8 @@ public final class ContainerPage extends Page {
     private void loadLogs() {
         RContainerSnapshot container = selectedContainer();
         Executor executor = background.get();
-        if (container == null || executor == null) {
+        if (container == null || executor == null)
             return;
-        }
         message.set("Loading recent logs...");
         executor.execute(() -> {
             try {
@@ -630,12 +605,10 @@ public final class ContainerPage extends Page {
         lastRenderSize.set(size);
         drawBody(graphics, size);
 
-        if (details) {
+        if (details)
             drawDetailOverlay(graphics, width, height);
-        }
-        if (pendingAction != null) {
+        if (pendingAction != null)
             drawConfirmOverlay(graphics, width, height);
-        }
     }
 
     private void drawHeader(TextGraphics graphics, int width) {
@@ -659,9 +632,8 @@ public final class ContainerPage extends Page {
         if (rightX < width - 1) {
             Theme.put(graphics, rightX, 0, healthStatus.length(), healthStatus, healthColor);
             int liveX = rightX + healthStatus.length() + 3;
-            if (liveX < width) {
+            if (liveX < width)
                 Theme.put(graphics, liveX, 0, width - liveX, liveText, Theme.inkMuted());
-            }
         }
 
         graphics.setForegroundColor(Theme.hairline());
@@ -674,17 +646,16 @@ public final class ContainerPage extends Page {
         Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 1);
 
         String hints;
-        if (pendingAction != null) {
+        if (pendingAction != null)
             hints = "y confirm  n cancel  Esc close";
-        } else if (details) {
+        else if (details)
             hints = "←/→ container  ↑↓ select/expand log  a start  s stop  r restart  Esc close";
-        } else if (filtering) {
+        else if (filtering)
             hints = "Filter: " + filterQuery + "_   (Enter apply · Esc cancel)";
-        } else if (!filterQuery.isEmpty()) {
+        else if (!filterQuery.isEmpty())
             hints = "Filter: " + filterQuery + "   (/ edit · Esc clear)   ↑↓ select  Enter details";
-        } else {
+        else
             hints = "←↑↓→ select  Click/Enter details  t theme  / filter  r refresh  q quit";
-        }
         int hintsX = Math.max(1, width - hints.length() - 1);
         if (hintsX > 25) {
             TextColor hintColor = filtering ? Theme.accent() : Theme.inkMuted();
@@ -710,12 +681,10 @@ public final class ContainerPage extends Page {
     private static final int COLUMN_GAP = 1;
 
     static int gridColumns(int width) {
-        if (width < 78) {
+        if (width < 78)
             return 2;
-        }
-        if (width < 112) {
+        if (width < 112)
             return 3;
-        }
         return width < 160 ? 4 : 5;
     }
 
@@ -741,9 +710,8 @@ public final class ContainerPage extends Page {
     }
 
     static List<CardRect> computeCards(TerminalSize size, int containerCount, int scrollRow) {
-        if (size == null || size.getColumns() < 48 || size.getRows() < 15) {
+        if (size == null || size.getColumns() < 48 || size.getRows() < 15)
             return List.of();
-        }
         int width = size.getColumns();
         int cols = gridColumns(width);
         int gap = rowGap(size);
@@ -763,9 +731,8 @@ public final class ContainerPage extends Page {
 
     static int hitTestCard(TerminalSize size, int containerCount, int scrollRow, int col, int row) {
         for (CardRect card : computeCards(size, containerCount, scrollRow)) {
-            if (card.contains(col, row)) {
+            if (card.contains(col, row))
                 return card.containerIndex();
-            }
         }
         return -1;
     }
@@ -822,11 +789,10 @@ public final class ContainerPage extends Page {
             if (currentErr != null) {
                 text = "Docker unavailable: " + currentErr;
                 color = Theme.critical();
-            } else if (filterQuery.isEmpty()) {
+            } else if (filterQuery.isEmpty())
                 text = "No containers found. " + message.get();
-            } else {
+            else
                 text = "No containers match '" + filterQuery + "'. Press Esc to clear filter.";
-            }
             Theme.put(graphics, 2, gridY + 2, width - 4, text, color);
             return;
         }
@@ -835,19 +801,17 @@ public final class ContainerPage extends Page {
         int rowsVisible = visibleRows(size);
         int selectedRow = selected.get() / cols;
         int scroll = scrollRow.get();
-        if (selectedRow < scroll) {
+        if (selectedRow < scroll)
             scroll = selectedRow;
-        } else if (selectedRow >= scroll + rowsVisible) {
+        else if (selectedRow >= scroll + rowsVisible)
             scroll = selectedRow - rowsVisible + 1;
-        }
         int totalRows = (list.size() + cols - 1) / cols;
         scroll = Math.max(0, Math.min(scroll, Math.max(0, totalRows - rowsVisible)));
         scrollRow.set(scroll);
 
-        for (CardRect card : computeCards(size, list.size(), scroll)) {
+        for (CardRect card : computeCards(size, list.size(), scroll))
             drawContainerCard(graphics, card, list.get(card.containerIndex()),
                     card.containerIndex() == selected.get());
-        }
     }
 
     private void drawContainerCard(TextGraphics graphics, CardRect card, RContainerSnapshot c,
@@ -869,18 +833,15 @@ public final class ContainerPage extends Page {
         TextColor iconColor = icon.placeholder() ? Theme.inkMuted()
                 : isRunning ? Theme.cpuSeries() : Theme.warm();
         String[] rows = icon.rows(Theme.BRAILLE);
-        for (int row = 0; row < rows.length; row++) {
+        for (int row = 0; row < rows.length; row++)
             Theme.put(graphics, ix + 1, iy + row, 6, rows[row], iconColor);
-        }
         int metaX = ix + 8;
         int metaW = iw - 8;
-        if (metaW <= 0) {
+        if (metaW <= 0)
             return;
-        }
         String state = (isRunning ? "● " : "○ ") + c.state();
-        if (c.restartCount() > 0 && state.length() + 5 <= metaW) {
+        if (c.restartCount() > 0 && state.length() + 5 <= metaW)
             state = state + " ↻" + c.restartCount();
-        }
         Theme.put(graphics, metaX, iy, metaW, state, isRunning ? Theme.good() : Theme.warm());
         Theme.put(graphics, metaX, iy + 1, metaW, "CPU " + blank(c.cpuPercent()),
                 Theme.inkSecondary());
@@ -890,9 +851,8 @@ public final class ContainerPage extends Page {
 
     private void drawDetailOverlay(TextGraphics graphics, int termW, int termH) {
         RContainerSnapshot c = selectedContainer();
-        if (c == null) {
+        if (c == null)
             return;
-        }
 
         OverlayRect rect = computeDetailRect(new TerminalSize(termW, termH));
         boolean fullWidth = termW < 100;
@@ -916,10 +876,9 @@ public final class ContainerPage extends Page {
         if (showIcon) {
             ContainerIconCache.Icon icon = iconCache.resolve(c);
             String[] iconRows = icon.rows(Theme.BRAILLE);
-            for (int row = 0; row < iconRows.length; row++) {
+            for (int row = 0; row < iconRows.length; row++)
                 Theme.put(graphics, ox + ow - 9, iy + row, 6, iconRows[row],
                         icon.placeholder() ? Theme.inkMuted() : Theme.cpuSeries());
-            }
         }
         Theme.put(graphics, ix, iy, headW, "Image: " + c.image(), Theme.inkSecondary());
         iy++;
@@ -958,9 +917,8 @@ public final class ContainerPage extends Page {
     }
 
     private void drawScrollableLogs(TextGraphics graphics, int x, int y, int w, int maxRows, List<String> logLines) {
-        if (logLines.isEmpty() || maxRows <= 0) {
+        if (logLines.isEmpty() || maxRows <= 0)
             return;
-        }
 
         int sel = Math.max(0, Math.min(selectedLogLine.get(), logLines.size() - 1));
 
@@ -971,9 +929,8 @@ public final class ContainerPage extends Page {
         // Determine view start to ensure selected item is fully visible
         int halfRemaining = Math.max(0, (maxRows - selectedHeight) / 2);
         int start = Math.max(0, sel - halfRemaining);
-        if (start + maxRows - selectedHeight + 1 > logLines.size()) {
+        if (start + maxRows - selectedHeight + 1 > logLines.size())
             start = Math.max(0, logLines.size() - (maxRows - selectedHeight + 1));
-        }
 
         int curY = y;
         int remainingRows = maxRows;
@@ -1003,12 +960,10 @@ public final class ContainerPage extends Page {
 
     private static List<String> wrapText(String text, int width) {
         String clean = Theme.sanitize(text);
-        if (clean.isBlank()) {
+        if (clean.isBlank())
             return List.of("");
-        }
-        if (width <= 0) {
+        if (width <= 0)
             return List.of(clean);
-        }
         List<String> lines = new ArrayList<>();
         int length = clean.length();
         int offset = 0;

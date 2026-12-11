@@ -41,11 +41,10 @@ public final class SegmentedTabs {
             boolean selected = i == selectedIndex;
             String tab = " " + labels[i] + " ";
             int remaining = x + width - col;
-            if (selected) {
+            if (selected)
                 Theme.put(g, col, y, Math.min(tab.length(), remaining), tab, Theme.accent(), true);
-            } else {
+            else
                 Theme.put(g, col, y, Math.min(tab.length(), remaining), tab, Theme.inkMuted());
-            }
             col += tab.length();
         }
     }

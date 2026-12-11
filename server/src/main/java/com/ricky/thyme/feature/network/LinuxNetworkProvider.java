@@ -11,9 +11,8 @@ public final class LinuxNetworkProvider implements INetworkProvider {
     }
 
     public LinuxNetworkProvider(Path hostRoot) {
-        if (hostRoot == null) {
+        if (hostRoot == null)
             throw new IllegalArgumentException("host root is required");
-        }
         // TODO: resolve /proc/net/dev from hostRoot
     }
 
