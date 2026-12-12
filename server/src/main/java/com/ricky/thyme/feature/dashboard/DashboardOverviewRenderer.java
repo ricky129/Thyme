@@ -20,6 +20,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Render-only responsive composition for the system overview.
@@ -240,7 +241,7 @@ public final class DashboardOverviewRenderer {
                     swapHistory, networkRxHistory, new TimeSeriesBuffer(),
                     RGpuSeries.ofUtilization(gpuHistory), diskIoHistory, selectedCard,
                     TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true, List.of(), 0,
-                    new int[0], List.of(), false, -1);
+                    new int[0], List.of(), FilesystemIoMode.BOTH, -1);
         }
     }
 
@@ -402,6 +403,19 @@ public final class DashboardOverviewRenderer {
                 eventsFocused, eventsOpen, selectedEventIndex);
     }
 
+    /** Display mode for the Disk I/O drill-in chart. */
+    public enum FilesystemIoMode {
+        BOTH, READ, WRITE;
+
+        public FilesystemIoMode next() {
+            return switch (this) {
+                case BOTH -> READ;
+                case READ -> WRITE;
+                case WRITE -> BOTH;
+            };
+        }
+    }
+
     /**
      * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with full GPU series.
      */
@@ -416,9 +430,32 @@ public final class DashboardOverviewRenderer {
             boolean filesystemWrite, boolean filteringEvents, String eventFilter,
             int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
             int selectedEventIndex) {
+        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory, networkRxHistory,
+                networkTxHistory, gpuSeries, diskIoHistory, eventLog, error, selectedCard, details,
+                range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
+                filesystems, filesystemWrite ? FilesystemIoMode.WRITE : FilesystemIoMode.BOTH,
+                filteringEvents, eventFilter, selectedFilesystem, eventsFocused, eventsOpen,
+                selectedEventIndex);
+    }
+
+    /**
+     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with explicit Disk I/O mode.
+     */
+    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
+            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
+            RGpuSeries gpuSeries,
+            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
+            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
+            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
+            FilesystemIoMode filesystemIoMode, boolean filteringEvents, String eventFilter,
+            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
+            int selectedEventIndex) {
         filesystems = filesystems == null ? List.of() : filesystems;
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
         gpuSeries = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
+        filesystemIoMode = filesystemIoMode == null ? FilesystemIoMode.BOTH : filesystemIoMode;
         int width = size.getColumns();
         int height = size.getRows();
         graphics.setBackgroundColor(Theme.page());
@@ -441,7 +478,7 @@ public final class DashboardOverviewRenderer {
             drawDetail(graphics, width, height - 1, snapshot, cpuHistory, memoryHistory,
                     swapHistory, networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, selectedCard,
                     range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
-                    filesystems, filesystemWrite, selectedFilesystem);
+                    filesystems, filesystemIoMode, selectedFilesystem);
         }
     }
 
@@ -457,12 +494,12 @@ public final class DashboardOverviewRenderer {
             TimeSeriesBuffer diskIoHistory, int selectedCard,
             TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer,
             List<TimeSeriesBuffer> coreHistories, int selectedCore, int[] coreCursors,
-            List<RFilesystemSeries> filesystems, boolean filesystemWrite, int selectedFilesystem) {
+            List<RFilesystemSeries> filesystems, FilesystemIoMode filesystemIoMode, int selectedFilesystem) {
         ROverviewCard card = cardAt(snapshot, selectedCard);
         if (card.filesystem() || card.moreFilesystems()) {
             drawFilesystemDetail(graphics, width, height,
                     detailFilesystems(snapshot, filesystems, card), card,
-                    range, cursor, explainer, filesystemWrite,
+                    range, cursor, explainer, filesystemIoMode,
                     card.filesystem() ? 0 : selectedFilesystem);
             return;
         }
@@ -550,16 +587,16 @@ public final class DashboardOverviewRenderer {
         else {
             String coverage = history.coverageNote(range);
             if (selectedCard == 1) {
-                LineChart.drawMulti(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
-                        chartUnit(selectedCard), List.of(
-                        new LineChart.Series("used", samples, Theme.memorySeries(), false),
-                        new LineChart.Series("swap", swapSamples, Theme.swapSeries(), true)),
+                LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
+                        chartUnit(selectedCard),
+                        new LineChart.Series("used", samples, Theme.memorySeries(), false, Theme.memoryGradient()),
+                        new LineChart.Series("swap", swapSamples, Theme.swapSeries(), false),
                         max, cursor, compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
             } else if (network) {
-                LineChart.drawMulti(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
-                        chartUnit(selectedCard), List.of(
-                        new LineChart.Series("down", samples, Theme.netRxSeries(), false),
-                        new LineChart.Series("up", txSamples, Theme.netTxSeries(), true)),
+                LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
+                        chartUnit(selectedCard),
+                        new LineChart.Series("up", txSamples, Theme.netTxSeries(), false),
+                        new LineChart.Series("down", samples, Theme.netRxSeries(), false, Theme.netRxGradient()),
                         max, cursor, compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
             } else {
                 LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
@@ -568,7 +605,7 @@ public final class DashboardOverviewRenderer {
                         compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
             }
             if (!compact) {
-                drawLegend(graphics, innerX, noteY, innerW, legendFor(selectedCard), coverage);
+                drawCardLegend(graphics, innerX, noteY, innerW, selectedCard, coverage);
                 noteY++;
             }
             if (cursor >= 0 && cursor < samples.length && !Double.isNaN(samples[cursor])) {
@@ -631,10 +668,14 @@ public final class DashboardOverviewRenderer {
             RDashboardSnapshot snapshot, ROverviewCard card, TimeSeriesBuffer history,
             TimeSeriesBuffer networkTxHistory, int selectedCard, TimeSeriesBuffer.Range range) {
         if (card.kind() == ROverviewCard.Kind.NETWORK) {
-            Theme.put(graphics, x, y, width,
-                    "Down  " + current(history, range, selectedCard) + "   Up  "
-                    + current(networkTxHistory, range, selectedCard) + "   Peak  "
-                    + networkPeak(history, networkTxHistory, range), Theme.ink());
+            int col = x;
+            int limit = x + width;
+            col = putColored(graphics, col, y, limit, "Down  ", Theme.inkMuted(), false);
+            col = putColored(graphics, col, y, limit, current(history, range, selectedCard), Theme.netRxSeries(), true);
+            col = putColored(graphics, col, y, limit, "   Up  ", Theme.inkMuted(), false);
+            col = putColored(graphics, col, y, limit, current(networkTxHistory, range, selectedCard), Theme.netTxSeries(), true);
+            col = putColored(graphics, col, y, limit, "   Peak  ", Theme.inkMuted(), false);
+            putColored(graphics, col, y, limit, networkPeak(history, networkTxHistory, range), Theme.ink(), false);
             return;
         }
         String current = current(history, range, selectedCard);
@@ -706,8 +747,8 @@ public final class DashboardOverviewRenderer {
         StringBuilder text = new StringBuilder("interfaces ").append(network.interfaces().size());
         for (RNetworkSnapshot.Interface item : network.interfaces())
             text.append("   ").append(item.name())
-                    .append(" ↓").append(mibRate(mib(item.rxBytesPerSecond())))
-                    .append(" ↑").append(mibRate(mib(item.txBytesPerSecond())));
+                    .append(" ↓").append(mbpsRate(mbps(item.rxBytesPerSecond())))
+                    .append(" ↑").append(mbpsRate(mbps(item.txBytesPerSecond())));
         return text.toString();
     }
 
@@ -717,7 +758,7 @@ public final class DashboardOverviewRenderer {
     private static void drawFilesystemDetail(TextGraphics graphics, int width, int height,
             List<RFilesystemSeries> filesystems, ROverviewCard card,
             TimeSeriesBuffer.Range range, int cursor, boolean explainer,
-            boolean write, int selectedFilesystem) {
+            FilesystemIoMode mode, int selectedFilesystem) {
         OverlayRect rect = computeOverlayRect(width, height);
         String heading = card.moreFilesystems() ? "Other disks" : "Disk I/O";
         boolean fullWidth = width < 100;
@@ -748,16 +789,30 @@ public final class DashboardOverviewRenderer {
                 ? heading + "  ·  " + filesystem.mountPoint() + " (" + (fsIndex + 1) + "/" + filesystems.size() + ")  ·  Esc close"
                 : heading + "  ·  " + filesystem.mountPoint() + "  ·  Esc close";
         Panel.draw(graphics, x, y, overlayWidth, overlayHeight, title);
-        Theme.put(graphics, innerX, y + 2, innerW,
-                "Read " + mibRate(mib(filesystem.readBytesPerSecond()))
-                + "   Write " + mibRate(mib(filesystem.writeBytesPerSecond()))
-                + "   Active " + activeText(filesystem.utilizationPercent()), Theme.ink());
-        TimeSeriesBuffer history = write ? filesystem.writeHistory() : filesystem.readHistory();
-        String coverage = history.coverageNote(range);
+        int statCol = innerX;
+        int statLimit = innerX + innerW;
+        statCol = putColored(graphics, statCol, y + 2, statLimit, "Read ", Theme.inkMuted(), false);
+        statCol = putColored(graphics, statCol, y + 2, statLimit,
+                mibRate(mib(filesystem.readBytesPerSecond())), Theme.ioSeries(), true);
+        statCol = putColored(graphics, statCol, y + 2, statLimit, "   Write ", Theme.inkMuted(), false);
+        statCol = putColored(graphics, statCol, y + 2, statLimit,
+                mibRate(mib(filesystem.writeBytesPerSecond())), Theme.swapSeries(), true);
+        statCol = putColored(graphics, statCol, y + 2, statLimit, "   Active ", Theme.inkMuted(), false);
+        putColored(graphics, statCol, y + 2, statLimit,
+                activeText(filesystem.utilizationPercent()),
+                Theme.utilizationColor(filesystem.utilizationPercent()), false);
+        TimeSeriesBuffer primaryHistory = mode == FilesystemIoMode.WRITE
+                ? filesystem.writeHistory() : filesystem.readHistory();
+        String coverage = primaryHistory.coverageNote(range);
         boolean compact = overlayHeight < 20;
+        String modeTabs = switch (mode) {
+            case BOTH -> "[Both] Read Write";
+            case READ -> "Both [Read] Write";
+            case WRITE -> "Both Read [Write]";
+        };
         String baseControls = rangeTabs(range)
                 + (compact && coverage != null ? "  " + coverage : "")
-                + "   I/O: " + (write ? "Read [Write]" : "[Read] Write") + " (Tab)";
+                + "   I/O: " + modeTabs + " (Tab)";
         String controls = multiFs
                 ? appendFilesystemSelector(baseControls, filesystems, fsIndex, innerW)
                 : baseControls;
@@ -766,25 +821,60 @@ public final class DashboardOverviewRenderer {
         int chartHeight = compact
                 ? Math.max(3, overlayHeight - 5)
                 : Math.max(4, overlayHeight - (explainer ? 13 : 10));
-        double[] samples = history.samples(range);
-        String series = write ? "write" : "read";
-        TextColor seriesColor = write ? Theme.swapSeries() : Theme.ioSeries();
-        LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
-                filesystem.mountPoint() + " · " + series, "M/s", samples,
-                adaptiveMaximum(samples, overlayWidth - 2, 0.1, 0),
-                seriesColor, write ? null : Theme.ioGradient(), cursor, null,
-                timeLabels(range), Theme.BRAILLE);
+        double[] readSamples = filesystem.readHistory().samples(range);
+        double[] writeSamples = filesystem.writeHistory().samples(range);
+        if (mode == FilesystemIoMode.BOTH) {
+            double max = diskScaleOver(readSamples, writeSamples,
+                    LineChart.sampleCapacity(overlayWidth - 2, "MB/s", Theme.BRAILLE));
+            LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
+                    filesystem.mountPoint() + " · read / write", "MB/s",
+                    new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
+                    new LineChart.Series("write", writeSamples, Theme.swapSeries(), false),
+                    max, cursor, null, timeLabels(range), Theme.BRAILLE);
+        } else {
+            boolean write = mode == FilesystemIoMode.WRITE;
+            double[] samples = write ? writeSamples : readSamples;
+            String series = write ? "write" : "read";
+            TextColor seriesColor = write ? Theme.swapSeries() : Theme.ioSeries();
+            LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
+                    filesystem.mountPoint() + " · " + series, "MB/s", samples,
+                    diskScaleOver(samples, LineChart.sampleCapacity(overlayWidth - 2, "MB/s", Theme.BRAILLE)),
+                    seriesColor, write ? null : Theme.ioGradient(), cursor, null,
+                    timeLabels(range), Theme.BRAILLE);
+        }
         int noteY = chartY + chartHeight;
         if (!compact) {
-            drawLegend(graphics, innerX, noteY, innerW, "● " + series, coverage);
+            if (mode == FilesystemIoMode.BOTH) {
+                drawTwoSeriesLegend(graphics, innerX, noteY, innerW,
+                        "▲ read", Theme.ioSeries(),
+                        "▼ write", Theme.swapSeries(), coverage);
+            } else if (mode == FilesystemIoMode.WRITE) {
+                drawSingleSeriesLegend(graphics, innerX, noteY, innerW,
+                        "● write", Theme.swapSeries(), coverage);
+            } else {
+                drawSingleSeriesLegend(graphics, innerX, noteY, innerW,
+                        "● read", Theme.ioSeries(), coverage);
+            }
             noteY++;
         }
         int detailY = noteY;
-        if (cursor >= 0 && cursor < samples.length) {
-            String readout = "▸ " + filesystem.mountPoint()
-                    + "  " + series + " " + mibRate(mibAt(samples, cursor));
-            Theme.put(graphics, innerX, detailY, innerW, readout, Theme.accent());
-            detailY++;
+        if (mode == FilesystemIoMode.BOTH) {
+            if (cursor >= 0 && (cursor < readSamples.length || cursor < writeSamples.length)) {
+                String readout = "▸ " + filesystem.mountPoint()
+                        + "  read " + mibRate(mibAt(readSamples, cursor))
+                        + "   write " + mibRate(mibAt(writeSamples, cursor));
+                Theme.put(graphics, innerX, detailY, innerW, readout, Theme.accent());
+                detailY++;
+            }
+        } else {
+            boolean write = mode == FilesystemIoMode.WRITE;
+            double[] samples = write ? writeSamples : readSamples;
+            if (cursor >= 0 && cursor < samples.length) {
+                String readout = "▸ " + filesystem.mountPoint()
+                        + "  " + (write ? "write" : "read") + " " + mibRate(mibAt(samples, cursor));
+                Theme.put(graphics, innerX, detailY, innerW, readout, Theme.accent());
+                detailY++;
+            }
         }
         if (!compact && explainer && detailY < y + overlayHeight - 2) {
             Panel.draw(graphics, innerX, detailY, innerW, 3, "What is Disk I/O?");
@@ -798,10 +888,10 @@ public final class DashboardOverviewRenderer {
         Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
                 multiFs
                         ? footerHint(innerW,
-                                "←/→ drill-in   ↑↓ disk   Tab read/write   h/l cursor   [ ] range   e explain   Esc close",
+                                "←/→ drill-in   ↑↓ disk   Tab both/read/write   h/l cursor   [ ] range   e explain   Esc close",
                                 "←/→ drill  ↑↓ disk  Tab I/O  Esc")
                         : footerHint(innerW,
-                                "←/→ drill-in   Tab read/write   h/l cursor   [ ] range   e explain   Esc close",
+                                "←/→ drill-in   Tab both/read/write   h/l cursor   [ ] range   e explain   Esc close",
                                 "←/→ drill  Tab I/O  h/l cur  Esc"),
                 Theme.inkMuted());
     }
@@ -845,46 +935,67 @@ public final class DashboardOverviewRenderer {
      */
     private static double adaptiveMaximum(double[] samples, int chartWidth,
             double floor, double ceiling) {
-        return adaptiveMaximumOver(samples,
-                LineChart.sampleCapacity(chartWidth, Theme.BRAILLE), floor, ceiling);
+        return adaptiveMaximum(samples, chartWidth, null, floor, ceiling);
     }
+
+    private static double adaptiveMaximum(double[] samples, int chartWidth, String unit,
+            double floor, double ceiling) {
+        return adaptiveMaximumOver(samples,
+                LineChart.sampleCapacity(chartWidth, unit, Theme.BRAILLE), floor, ceiling);
+    }
+
+    static final double[] NETWORK_SCALES = {
+        10, 20, 40, 100, 200, 400, 1_000, 2_000, 4_000, 10_000, 20_000, 40_000, 100_000
+    };
+
+    static final double[] DISK_SCALES = {
+        10, 20, 40, 100, 200, 400, 1_000, 2_000, 4_000, 8_000, 16_000
+    };
 
     /**
      * Scales a chart to the most recent {@code visibleSamples} samples, never below {@code floor} and optionally capped by {@code ceiling}.
      */
-    private static double adaptiveMaximumOver(double[] samples, int visibleSamples,
+    static double adaptiveMaximumOver(double[] samples, int visibleSamples,
             double floor, double ceiling) {
         if (samples == null || samples.length == 0)
             return floor;
-        int visible = Math.min(samples.length, Math.max(1, visibleSamples));
-        double peak = 0;
-        for (int index = samples.length - visible; index < samples.length; index++) {
-            double sample = samples[index];
-            if (!Double.isNaN(sample))
-                peak = Math.max(peak, sample);
-        }
+        double peak = visiblePeak(samples, visibleSamples);
         double maximum = Math.max(floor, niceCeiling(peak * 1.1));
         return ceiling > 0 ? Math.min(ceiling, maximum) : maximum;
     }
 
-    private static double[] combinedSamples(RFilesystemSeries filesystem,
-            TimeSeriesBuffer.Range range) {
-        double[] read = filesystem.readHistory().samples(range);
-        double[] write = filesystem.writeHistory().samples(range);
-        int length = Math.max(read.length, write.length);
-        double[] combined = new double[length];
-        for (int index = 0; index < length; index++)
-            combined[index] = combinedAt(read, write, index);
-        return combined;
+    static double networkScaleOver(double[] rxSamples, double[] txSamples, int visibleSamples) {
+        return presetScaleOver(rxSamples, txSamples, visibleSamples, NETWORK_SCALES);
     }
 
-    private static double combinedAt(double[] read, double[] write, int index) {
-        double readValue = index < read.length ? read[index] : Double.NaN;
-        double writeValue = index < write.length ? write[index] : Double.NaN;
-        if (Double.isNaN(readValue) && Double.isNaN(writeValue))
-            return Double.NaN;
-        return (Double.isNaN(readValue) ? 0 : readValue)
-                + (Double.isNaN(writeValue) ? 0 : writeValue);
+    static double diskScaleOver(double[] readSamples, double[] writeSamples, int visibleSamples) {
+        return presetScaleOver(readSamples, writeSamples, visibleSamples, DISK_SCALES);
+    }
+
+    static double diskScaleOver(double[] samples, int visibleSamples) {
+        return presetScaleOver(samples, null, visibleSamples, DISK_SCALES);
+    }
+
+    private static double presetScaleOver(double[] first, double[] second,
+            int visibleSamples, double[] tiers) {
+        double peak = Math.max(visiblePeak(first, visibleSamples), visiblePeak(second, visibleSamples));
+        for (double tier : tiers)
+            if (tier >= peak)
+                return tier;
+        return niceCeiling(peak);
+    }
+
+    private static double visiblePeak(double[] samples, int visibleSamples) {
+        if (samples == null || samples.length == 0)
+            return 0.0;
+        int visible = Math.min(samples.length, Math.max(1, visibleSamples));
+        double peak = 0.0;
+        for (int index = samples.length - visible; index < samples.length; index++) {
+            double sample = samples[index];
+            if (Double.isFinite(sample))
+                peak = Math.max(peak, sample);
+        }
+        return peak;
     }
 
     private static String filesystemSummary(RFilesystemSeries filesystem) {
@@ -908,13 +1019,37 @@ public final class DashboardOverviewRenderer {
     private static String mibRate(Double mebibytesPerSecond) {
         if (mebibytesPerSecond == null || Double.isNaN(mebibytesPerSecond))
             return "n/a";
+        if (mebibytesPerSecond >= 1000) {
+            double gbs = mebibytesPerSecond / 1000.0;
+            return gbs >= 100
+                    ? String.format(Locale.US, "%.0f GB/s", gbs)
+                    : String.format(Locale.US, "%.1f GB/s", gbs);
+        }
         return mebibytesPerSecond >= 100
-                ? String.format("%.0fM/s", mebibytesPerSecond)
-                : String.format("%.1fM/s", mebibytesPerSecond);
+                ? String.format(Locale.US, "%.0f MB/s", mebibytesPerSecond)
+                : String.format(Locale.US, "%.1f MB/s", mebibytesPerSecond);
     }
 
     private static Double mib(Double bytesPerSecond) {
         return bytesPerSecond == null ? null : bytesPerSecond / (1024.0 * 1024);
+    }
+
+    private static String mbpsRate(Double megabitsPerSecond) {
+        if (megabitsPerSecond == null || Double.isNaN(megabitsPerSecond))
+            return "n/a";
+        if (megabitsPerSecond >= 1000) {
+            double gbps = megabitsPerSecond / 1000.0;
+            return gbps >= 100
+                    ? String.format(Locale.US, "%.0f Gbps", gbps)
+                    : String.format(Locale.US, "%.1f Gbps", gbps);
+        }
+        return megabitsPerSecond >= 100
+                ? String.format(Locale.US, "%.0f Mbps", megabitsPerSecond)
+                : String.format(Locale.US, "%.1f Mbps", megabitsPerSecond);
+    }
+
+    private static Double mbps(Double bytesPerSecond) {
+        return bytesPerSecond == null ? null : bytesPerSecond * 8.0 / 1_000_000.0;
     }
 
     private static void drawDetailSummary(TextGraphics graphics, RDashboardSnapshot snapshot,
@@ -1062,13 +1197,50 @@ public final class DashboardOverviewRenderer {
     /**
      * Legend on the left and the coverage note on the right of the note row.
      */
-    private static void drawLegend(TextGraphics graphics, int x, int y, int width,
-            String legend, String note) {
-        Theme.put(graphics, x, y, width, legend, Theme.inkSecondary());
+    private static void drawCardLegend(TextGraphics graphics, int x, int y, int width,
+            int card, String note) {
+        switch (card) {
+            case 0 -> drawSingleSeriesLegend(graphics, x, y, width, "● total", Theme.cpuSeries(), note);
+            case 1 -> drawTwoSeriesLegend(graphics, x, y, width,
+                    "▲ used", Theme.memorySeries(), "▼ swap", Theme.swapSeries(), note);
+            case 2 -> drawTwoSeriesLegend(graphics, x, y, width,
+                    "▲ up", Theme.netTxSeries(), "▼ down", Theme.netRxSeries(), note);
+            case 3 -> drawSingleSeriesLegend(graphics, x, y, width, "● gpu", Theme.gpuSeries(), note);
+            default -> drawSingleSeriesLegend(graphics, x, y, width, "● disk I/O", Theme.ioSeries(), note);
+        }
+    }
+
+    private static void drawSingleSeriesLegend(TextGraphics graphics, int x, int y, int width,
+            String label, TextColor color, String note) {
+        Theme.put(graphics, x, y, width, label, color, false);
+        drawLegendNote(graphics, x, y, width, label.length(), note);
+    }
+
+    private static void drawTwoSeriesLegend(TextGraphics graphics, int x, int y, int width,
+            String first, TextColor firstColor, String second, TextColor secondColor, String note) {
+        int col = x;
+        int limit = x + width;
+        col = putColored(graphics, col, y, limit, first, firstColor, false);
+        col = putColored(graphics, col, y, limit, "   ", Theme.inkMuted(), false);
+        col = putColored(graphics, col, y, limit, second, secondColor, false);
+        drawLegendNote(graphics, x, y, width, col - x, note);
+    }
+
+    private static void drawLegendNote(TextGraphics graphics, int x, int y, int width,
+            int legendLen, String note) {
         if (note == null)
             return;
-        int noteX = Math.max(x + legend.length() + 2, x + width - note.length());
+        int noteX = Math.max(x + legendLen + 2, x + width - note.length());
         Theme.put(graphics, noteX, y, Math.max(0, x + width - noteX), note, Theme.inkMuted());
+    }
+
+    private static int putColored(TextGraphics g, int col, int y, int limit,
+            String text, TextColor color, boolean bold) {
+        if (text == null || text.isEmpty() || col >= limit)
+            return col;
+        String clipped = Theme.clipToWidth(text, limit - col);
+        Theme.put(g, col, y, clipped.length(), clipped, color, bold);
+        return col + clipped.length();
     }
 
     /**
@@ -1118,17 +1290,26 @@ public final class DashboardOverviewRenderer {
     }
 
     private static String formatMetric(double value, int card) {
-        if (card == 2 || card == 4)
-            return String.format("%.1fM/s", value);
-        return String.format("%.1f%%", value);
+        if (card == 2)
+            return value >= 1000
+                    ? String.format(Locale.US, "%.1f Gbps", value / 1000.0)
+                    : String.format(Locale.US, "%.1f Mbps", value);
+        if (card == 4)
+            return value >= 1000
+                    ? String.format(Locale.US, "%.1f GB/s", value / 1000.0)
+                    : String.format(Locale.US, "%.1f MB/s", value);
+        return String.format(Locale.US, "%.1f%%", value);
     }
 
     private static double axisMaximum(int card, double[] samples, int chartWidth) {
         return switch (card) {
             case 0, 1, 3 ->
-                adaptiveMaximum(samples, chartWidth, 10, 100);
+                adaptiveMaximum(samples, chartWidth, "%", 10, 100);
+            case 2 ->
+                presetScaleOver(samples, null,
+                        LineChart.sampleCapacity(chartWidth, "Mbps", Theme.BRAILLE), NETWORK_SCALES);
             default ->
-                adaptiveMaximum(samples, chartWidth, 0.1, 0);
+                diskScaleOver(samples, LineChart.sampleCapacity(chartWidth, "MB/s", Theme.BRAILLE));
         };
     }
 
@@ -1298,6 +1479,11 @@ public final class DashboardOverviewRenderer {
                     error, selected, labels);
             return;
         }
+        if (card.kind() == ROverviewCard.Kind.FILESYSTEM) {
+            DashboardTileDetails.drawFilesystemTile(graphics, tile, card, snapshot,
+                    findFilesystem(filesystems, card.mountPoint()), error, selected, labels);
+            return;
+        }
         if (card.moreFilesystems()) {
             drawMoreFilesystemsTile(graphics, tile, card, snapshot, selected);
             return;
@@ -1328,10 +1514,10 @@ public final class DashboardOverviewRenderer {
             return;
         }
         if (spec.secondarySamples() != null) {
-            LineChart.drawCompactMulti(graphics, ix, iy, iw, ih, spec.unit(), List.of(
-                    new LineChart.Series("primary", spec.samples(), spec.seriesColor(), false),
-                    new LineChart.Series("secondary", spec.secondarySamples(),
-                            spec.secondarySeriesColor(), true)),
+            LineChart.drawCompactMirrored(graphics, ix, iy, iw, ih, spec.unit(),
+                    new LineChart.Series("up", spec.secondarySamples(), spec.secondarySeriesColor(), false),
+                    new LineChart.Series("down", spec.samples(), spec.seriesColor(), false,
+                            gradientForColor(spec.seriesColor())),
                     spec.maxValue(),
                     timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), Theme.BRAILLE);
             return;
@@ -1398,19 +1584,19 @@ public final class DashboardOverviewRenderer {
             }
             case NETWORK -> {
                 RNetworkSnapshot net = snapshot == null ? null : snapshot.network();
-                Double rx = net == null ? null : mib(net.rxBytesPerSecond());
-                Double tx = net == null ? null : mib(net.txBytesPerSecond());
+                Double rx = net == null ? null : mbps(net.rxBytesPerSecond());
+                Double tx = net == null ? null : mbps(net.txBytesPerSecond());
                 double[] rxSamples = networkRxHistory.samples(range);
                 double[] txSamples = networkTxHistory.samples(range);
-                double max = Math.max(adaptiveMaximumOver(rxSamples, capacity, 0.1, 0),
-                        adaptiveMaximumOver(txSamples, capacity, 0.1, 0));
+                int netCapacity = LineChart.compactSampleCapacity(interiorWidth, interiorHeight, "Mbps", Theme.BRAILLE);
+                double max = networkScaleOver(rxSamples, txSamples, netCapacity);
                 boolean none = rx == null && tx == null;
                 yield new TileSpec("Network",
-                none ? "n/a" : "↓" + mibRate(rx),
+                none ? "n/a" : "↓" + mbpsRate(rx),
                 none ? Theme.inkMuted() : Theme.netRxSeries(),
-                "M/s", Theme.netRxSeries(), rxSamples, max,
+                "Mbps", Theme.netRxSeries(), rxSamples, max,
                 tileError(snapshot, error, "Network", net == null, false), waiting,
-                none ? null : "↑" + mibRate(tx), Theme.netTxSeries(),
+                none ? null : "↑" + mbpsRate(tx), Theme.netTxSeries(),
                 txSamples, Theme.netTxSeries());
             }
             case GPU -> {
@@ -1427,22 +1613,11 @@ public final class DashboardOverviewRenderer {
                 tileError(snapshot, error, "GPU", gpus == null || gpus.isEmpty(), false),
                 empty);
             }
-            case FILESYSTEM -> {
-                RFilesystemSeries fs = findFilesystem(filesystems, card.mountPoint());
-                Double combined = fs == null ? null : combinedMib(fs);
-                double[] samples = fs == null ? new double[0] : combinedSamples(fs, range);
-                String empty = snapshot != null && snapshot.disk() != null ? "no I/O data" : waiting;
-                yield new TileSpec("Disk " + card.mountPoint(),
-                combined == null ? "n/a" : mibRate(combined),
-                combined == null ? Theme.inkMuted() : Theme.ink(),
-                "M/s", Theme.ioSeries(), samples,
-                adaptiveMaximumOver(samples, capacity, 0.1, 0),
-                tileError(snapshot, error, "Disks",
-                fs == null && (snapshot == null || snapshot.disk() == null), false),
-                empty);
-            }
+            case FILESYSTEM ->
+                new TileSpec("Disk " + card.mountPoint(), "", Theme.inkMuted(), "MB/s", Theme.ioSeries(),
+                new double[0], 0.1, null, "");
             case MORE_FILESYSTEMS ->
-                new TileSpec(card.label(), "", Theme.inkMuted(), "M/s", Theme.ioSeries(),
+                new TileSpec(card.label(), "", Theme.inkMuted(), "MB/s", Theme.ioSeries(),
                 new double[0], 0.1, null, "");
             case DISK_TOTAL -> {
                 Double total = totalFilesystemIo(snapshot == null ? null : snapshot.disk());
@@ -1451,8 +1626,8 @@ public final class DashboardOverviewRenderer {
                 yield new TileSpec("Disk I/O",
                 total == null ? "n/a" : rate(total),
                 total == null ? Theme.inkMuted() : Theme.ink(),
-                "M/s", Theme.ioSeries(), samples,
-                adaptiveMaximumOver(samples, capacity, 0.1, 0),
+                "MB/s", Theme.ioSeries(), samples,
+                diskScaleOver(samples, capacity),
                 tileError(snapshot, error, "Disks",
                 snapshot == null || snapshot.disk() == null, false),
                 empty);
@@ -1644,8 +1819,10 @@ public final class DashboardOverviewRenderer {
 
     private static String chartUnit(int selectedCard) {
         return switch (selectedCard) {
-            case 2, 4 ->
-                "M/s";
+            case 2 ->
+                "Mbps";
+            case 4 ->
+                "MB/s";
             default ->
                 "%";
         };
@@ -1697,14 +1874,6 @@ public final class DashboardOverviewRenderer {
         return available ? total : null;
     }
 
-    private static Double combinedMib(RFilesystemSeries filesystem) {
-        Double read = mib(filesystem.readBytesPerSecond());
-        Double write = mib(filesystem.writeBytesPerSecond());
-        if (read == null && write == null)
-            return null;
-        return (read == null ? 0 : read) + (write == null ? 0 : write);
-    }
-
     private static String percent(Double value) {
         return value == null ? "n/a" : String.format("%.0f%%", value);
     }
@@ -1718,7 +1887,7 @@ public final class DashboardOverviewRenderer {
     }
 
     private static String rate(Double value) {
-        return value == null ? "n/a" : String.format("%.1fM/s", value / (1024 * 1024));
+        return mibRate(mib(value));
     }
 
     private static double ratio(long used, long total) {

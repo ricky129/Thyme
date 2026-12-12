@@ -10,8 +10,10 @@ import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
 import com.ricky.thyme.feature.cpu.RCpuSnapshot;
+import com.ricky.thyme.feature.disk.RDiskSnapshot;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.memory.RMemorySnapshot;
+import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import java.time.Instant;
@@ -408,6 +410,225 @@ class DashboardOverviewRendererTest {
             String text = terminalText(noFreqTerm);
             assertFalse(text.contains("0 MHz"));
             assertFalse(text.contains("active core 0 ("));
+        }
+    }
+
+    @Test
+    void rendersSplitReadWriteDiskStatsAndHandlesMissingDataHonestly() throws IOException {
+        long gib = 1024L * 1024 * 1024;
+        long mib = 1024L * 1024;
+        RDiskSnapshot.Filesystem root = new RDiskSnapshot.Filesystem(
+                "/dev/nvme0n1p2", "/", "ext4", 480 * gib, 360 * gib, 120 * gib,
+                List.of("nvme0n1p2"), 1.2 * mib, 0.8 * mib, 12.0, 0.2, 0.3);
+        RDashboardSnapshot oneDiskSnap = new RDashboardSnapshot(
+                Instant.now(), snapshot().cpu(), snapshot().memory(), null,
+                new RDiskSnapshot(List.of(), List.of(root)), List.of(), Map.of(), null,
+                new RNetworkSnapshot(12_500_000.0, 1_250_000.0, List.of()));
+        List<RFilesystemSeries> oneSeries = List.of(
+                RFilesystemSeries.from(root, history(1.2), history(0.8)));
+
+        // Wide single-filesystem tile shows split R/W rates, storage badge, avg/pk, latency, and Act %
+        TerminalSize wide = new TerminalSize(120, 35);
+        DefaultVirtualTerminal wideTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(wideTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, oneDiskSnap,
+                    history(42), history(68), new TimeSeriesBuffer(), history(100.0),
+                    history(10.0), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], oneSeries, false, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+            String text = terminalText(wideTerm);
+            assertTrue(text.contains("↓100 Mbps") && text.contains("↑10.0 Mbps"),
+                    "Network tile must convert bytes/s to Mbps");
+            assertTrue(text.contains("Disk / · R 1.2 MB/s · W 0.8 MB/s"), "Wide disk tile must show split R/W in title");
+            assertTrue(text.contains("120/480G"), "Wide disk tile must show storage badge");
+            assertTrue(text.contains("▲ R avg 1.2 MB/s pk 1.2 MB/s (0.2ms)"), "Wide disk tile must show read avg/pk/latency");
+            assertTrue(text.contains("▼ W avg 0.8 MB/s pk 0.8 MB/s (0.3ms)"), "Wide disk tile must show write avg/pk/latency");
+            assertTrue(text.contains("Act 12%"), "Wide disk tile must show active utilization");
+        }
+
+        // Compact breakpoints (80x24 and 48x15) render cleanly without exceptions
+        for (TerminalSize compact : List.of(new TerminalSize(80, 24), new TerminalSize(48, 15))) {
+            DefaultVirtualTerminal compactTerm = new DefaultVirtualTerminal(compact);
+            try (Screen screen = new TerminalScreen(compactTerm)) {
+                screen.startScreen();
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), compact, oneDiskSnap,
+                        history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                        new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                        new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                        false, false, List.of(), 0, new int[0], oneSeries, false, false, "", -1,
+                        false, false, 0));
+                screen.refresh();
+                String text = terminalText(compactTerm);
+                assertTrue(text.contains("Disk /"), "Compact disk tile at " + compact + " must keep mount label");
+            }
+        }
+
+        // Missing read rate with present write rate must show n/a for read, never 0.0M/s
+        RDiskSnapshot.Filesystem writeOnly = new RDiskSnapshot.Filesystem(
+                "/dev/sda1", "/data", "ext4", 200 * gib, 150 * gib, 50 * gib,
+                List.of("sda1"), null, 3.5 * mib, null, null, null);
+        RDashboardSnapshot writeOnlySnap = new RDashboardSnapshot(
+                Instant.now(), snapshot().cpu(), snapshot().memory(), null,
+                new RDiskSnapshot(List.of(), List.of(writeOnly)), List.of(), Map.of());
+        List<RFilesystemSeries> writeOnlySeries = List.of(
+                RFilesystemSeries.from(writeOnly, new TimeSeriesBuffer(), history(3.5)));
+        DefaultVirtualTerminal partialTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(partialTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, writeOnlySnap,
+                    history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], writeOnlySeries, false, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+            String text = terminalText(partialTerm);
+            assertTrue(text.contains("R n/a") && text.contains("W 3.5 MB/s"),
+                    "Missing read rate must render as n/a while write rate renders normally");
+            assertFalse(text.contains("R 0.0 MB/s"), "Missing read rate must never render as 0.0 MB/s");
+        }
+
+        // Missing both read and write with empty histories must show n/a and no I/O data
+        RDiskSnapshot.Filesystem noIo = new RDiskSnapshot.Filesystem(
+                "/dev/sdb1", "/empty", "ext4", 200 * gib, 150 * gib, 50 * gib);
+        RDashboardSnapshot noIoSnap = new RDashboardSnapshot(
+                Instant.now(), snapshot().cpu(), snapshot().memory(), null,
+                new RDiskSnapshot(List.of(), List.of(noIo)), List.of(), Map.of());
+        List<RFilesystemSeries> noIoSeries = List.of(
+                RFilesystemSeries.from(noIo, new TimeSeriesBuffer(), new TimeSeriesBuffer()));
+        DefaultVirtualTerminal noIoTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(noIoTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, noIoSnap,
+                    history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], noIoSeries, false, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+            String text = terminalText(noIoTerm);
+            assertTrue(text.contains("Disk /empty · n/a"));
+            assertTrue(text.contains("no I/O data"));
+        }
+    }
+
+    @Test
+    void promotesGbpsAndGbPerSecondInLiveCounters() throws IOException {
+        TerminalSize wide = new TerminalSize(120, 35);
+        long gib = 1024L * 1024 * 1024;
+        double mib = 1024.0 * 1024.0;
+        RNetworkSnapshot network = new RNetworkSnapshot(
+                125_000_000.0, 250_000_000.0,
+                List.of(new RNetworkSnapshot.Interface("eth0", 125_000_000.0, 250_000_000.0)));
+        RDiskSnapshot.Filesystem rootFs = new RDiskSnapshot.Filesystem(
+                "/dev/nvme0n1p1", "/", "ext4", 100 * gib, 50 * gib, 50 * gib,
+                List.of("nvme0n1"), 1500.0 * mib, 500.0 * mib, null, null, 1.0);
+        RDiskSnapshot disk = new RDiskSnapshot(List.of(), List.of(rootFs));
+        RDashboardSnapshot snap = new RDashboardSnapshot(Instant.now(),
+                snapshot().cpu(), snapshot().memory(), null, disk, List.of(), Map.of(), null, network);
+        List<RFilesystemSeries> fsSeries = List.of(
+                RFilesystemSeries.from(rootFs, history(1500.0), history(500.0)));
+
+        DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(term)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
+                    history(20), history(50), new TimeSeriesBuffer(),
+                    history(1000.0), history(2000.0), RGpuSeries.empty(), history(1500.0),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], fsSeries,
+                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1, false, false, 0);
+            screen.refresh();
+            String text = terminalText(term);
+            assertTrue(text.contains("1.0 Gbps"), "125 MB/s network must display as 1.0 Gbps");
+            assertTrue(text.contains("2.0 Gbps"), "250 MB/s network must display as 2.0 Gbps");
+            assertTrue(text.contains("1.5 GB/s"), "1500 MB/s disk read must display as 1.5 GB/s");
+            assertFalse(text.contains("kMbps") || text.contains("kMB/s"));
+        }
+    }
+
+    @Test
+    void usesPredefinedScaleLaddersForNetworkAndDisks() throws IOException {
+        assertEquals(10.0, DashboardOverviewRenderer.networkScaleOver(new double[]{0.0, 0.4}, null, 10));
+        assertEquals(10.0, DashboardOverviewRenderer.networkScaleOver(new double[]{10.0}, null, 10));
+        assertEquals(20.0, DashboardOverviewRenderer.networkScaleOver(new double[]{10.1}, null, 10));
+        assertEquals(40.0, DashboardOverviewRenderer.networkScaleOver(new double[]{25.0}, null, 10));
+        assertEquals(100.0, DashboardOverviewRenderer.networkScaleOver(new double[]{100.0}, null, 10));
+        assertEquals(200.0, DashboardOverviewRenderer.networkScaleOver(new double[]{112.0}, null, 10));
+        assertEquals(400.0, DashboardOverviewRenderer.networkScaleOver(new double[]{250.0}, null, 10));
+        assertEquals(1_000.0, DashboardOverviewRenderer.networkScaleOver(new double[]{999.7}, null, 10));
+        assertEquals(1_000.0, DashboardOverviewRenderer.networkScaleOver(new double[]{1_000.0}, null, 10));
+        assertEquals(2_000.0, DashboardOverviewRenderer.networkScaleOver(new double[]{1_000.1}, null, 10));
+        assertEquals(4_000.0, DashboardOverviewRenderer.networkScaleOver(new double[]{2_500.0}, null, 10));
+        assertEquals(10_000.0, DashboardOverviewRenderer.networkScaleOver(new double[]{4_500.0}, null, 10));
+        assertEquals(1_000.0, DashboardOverviewRenderer.networkScaleOver(
+                new double[]{5.0}, new double[]{999.7}, 10));
+
+        assertEquals(10.0, DashboardOverviewRenderer.diskScaleOver(new double[]{0.0, 0.4}, 10));
+        assertEquals(10.0, DashboardOverviewRenderer.diskScaleOver(new double[]{10.0}, 10));
+        assertEquals(20.0, DashboardOverviewRenderer.diskScaleOver(new double[]{10.1}, 10));
+        assertEquals(200.0, DashboardOverviewRenderer.diskScaleOver(new double[]{112.0}, 10));
+        assertEquals(400.0, DashboardOverviewRenderer.diskScaleOver(new double[]{250.0}, 10));
+        assertEquals(1_000.0, DashboardOverviewRenderer.diskScaleOver(new double[]{999.7}, 10));
+        assertEquals(2_000.0, DashboardOverviewRenderer.diskScaleOver(new double[]{1_000.1}, 10));
+        assertEquals(4_000.0, DashboardOverviewRenderer.diskScaleOver(new double[]{2_500.0}, 10));
+        assertEquals(8_000.0, DashboardOverviewRenderer.diskScaleOver(new double[]{4_500.0}, 10));
+
+        // Network drill-in with 999.7 Mbps peak must stay on 1 Gbps scale with clean quarter ticks
+        TerminalSize wide = new TerminalSize(120, 35);
+        RNetworkSnapshot network = new RNetworkSnapshot(
+                0.0, 0.0, List.of(new RNetworkSnapshot.Interface("br0", 0.0, 0.0)));
+        RDashboardSnapshot snap = new RDashboardSnapshot(Instant.now(),
+                snapshot().cpu(), snapshot().memory(), null, null, List.of(), Map.of(), null, network);
+        DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(term)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
+                    history(20), history(50), new TimeSeriesBuffer(),
+                    history(999.7), history(0.0), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 2, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], List.of(),
+                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1, false, false, 0);
+            screen.refresh();
+            String text = terminalText(term);
+            assertTrue(text.contains("1 Gbps"), "999.7 Mbps peak must use 1 Gbps scale");
+            assertTrue(text.contains("750 Mbps") && text.contains("500 Mbps")
+                    && text.contains("250 Mbps") && text.contains("0 Mbps"),
+                    "1 Gbps drill-in must show clean 750/500/250/0 Mbps quarter ticks");
+            assertFalse(text.contains("1.5 Gbps") || text.contains("1.1 Gbps"),
+                    "999.7 Mbps peak must not jump to 1.5 Gbps");
+        }
+
+        // Disk drill-in with 112 MB/s write peak must use 200 MB/s scale with 150/100/50 MB/s ticks
+        long gib = 1024L * 1024 * 1024;
+        double mib = 1024.0 * 1024.0;
+        RDiskSnapshot.Filesystem rootFs = new RDiskSnapshot.Filesystem(
+                "/dev/nvme0n1p2", "/", "ext4", 232 * gib, 154 * gib, 78 * gib,
+                List.of("nvme0n1p2"), 0.0, 112.0 * mib, null, null, 11.0);
+        RDashboardSnapshot diskSnap = new RDashboardSnapshot(Instant.now(),
+                snapshot().cpu(), snapshot().memory(), null,
+                new RDiskSnapshot(List.of(), List.of(rootFs)), List.of(), Map.of(), null, null);
+        List<RFilesystemSeries> fsSeries = List.of(
+                RFilesystemSeries.from(rootFs, history(0.0), history(112.0)));
+        DefaultVirtualTerminal diskTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(diskTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, diskSnap,
+                    history(20), history(50), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 4, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], fsSeries,
+                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", 0, false, false, 0);
+            screen.refresh();
+            String text = terminalText(diskTerm);
+            assertTrue(text.contains("200 MB/s") && text.contains("150 MB/s")
+                    && text.contains("100 MB/s") && text.contains("50 MB/s"),
+                    "112 MB/s disk drill-in must show round 200/150/100/50 MB/s ticks");
+            assertFalse(text.contains("63 MB/s") || text.contains("188 MB/s"),
+                    "disk drill-in must never show awkward rounded ticks like 63 or 188 MB/s");
         }
     }
 

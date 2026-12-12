@@ -127,11 +127,17 @@ class DashboardPageTest {
         assertTrue(page.testShowingDetails());
         assertEquals(0, page.testSelectedFilesystem());
 
-        // Tab toggles read/write inside the disk drill-in.
+        // Tab cycles Both -> Read -> Write -> Both inside the disk drill-in.
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.testFilesystemIoMode());
         assertFalse(page.testFilesystemWriteSelected());
         page.handleKey(new KeyStroke(KeyType.Tab));
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.testFilesystemIoMode());
+        assertFalse(page.testFilesystemWriteSelected());
+        page.handleKey(new KeyStroke(KeyType.Tab));
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.WRITE, page.testFilesystemIoMode());
         assertTrue(page.testFilesystemWriteSelected());
         page.handleKey(new KeyStroke(KeyType.Tab));
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.testFilesystemIoMode());
         assertFalse(page.testFilesystemWriteSelected());
 
         // ↑/↓ do not switch filesystems in a single-mount drill-in.
@@ -171,6 +177,8 @@ class DashboardPageTest {
         page.handleKey(new KeyStroke('k', false, false));
         assertEquals(0, page.testSelectedFilesystem());
 
+        page.handleKey(new KeyStroke(KeyType.Tab));
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.testFilesystemIoMode());
         page.handleKey(new KeyStroke(KeyType.Tab));
         assertTrue(page.testFilesystemWriteSelected());
     }
@@ -224,8 +232,8 @@ class DashboardPageTest {
                 for (int column = 0; column < size.getColumns(); column++)
                     text.append(terminal.getCharacter(column, row).getCharacter());
             }
-            assertTrue(text.toString().contains("↓1"));
-            assertTrue(text.toString().contains("↑0"));
+            assertTrue(text.toString().contains("↓8.4 Mbps"));
+            assertTrue(text.toString().contains("↑4.2 Mbps"));
         }
     }
 

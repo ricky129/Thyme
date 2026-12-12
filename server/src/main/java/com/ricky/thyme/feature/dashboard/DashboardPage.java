@@ -104,7 +104,8 @@ public final class DashboardPage extends Page {
     private final AtomicReference<TimeSeriesBuffer.Range> detailRange
             = new AtomicReference<>(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
     private final AtomicInteger detailCursor = new AtomicInteger(-1);
-    private final AtomicBoolean filesystemWrite = new AtomicBoolean();
+    private final AtomicReference<DashboardOverviewRenderer.FilesystemIoMode> filesystemIoMode =
+            new AtomicReference<>(DashboardOverviewRenderer.FilesystemIoMode.BOTH);
     private final AtomicBoolean perCore = new AtomicBoolean();
     private final AtomicInteger selectedCore = new AtomicInteger();
     private final AtomicReference<List<AtomicInteger>> coreCursors
@@ -308,7 +309,7 @@ public final class DashboardPage extends Page {
             selectedCore.updateAndGet(value -> Math.max(0, value - 1));
         else if (details.get() && (card.filesystem() || card.moreFilesystems())
                 && key.getKeyType() == KeyType.Tab) {
-            filesystemWrite.set(!filesystemWrite.get());
+            filesystemIoMode.updateAndGet(DashboardOverviewRenderer.FilesystemIoMode::next);
             resetCursor();
         } else if (details.get() && card.moreFilesystems() && isNextCoreKey(key)) {
             int max = Math.max(0, filesystemCount() - 1);
@@ -553,7 +554,7 @@ public final class DashboardPage extends Page {
         detailRange.set(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
         perCore.set(false);
         selectedCore.set(0);
-        filesystemWrite.set(false);
+        filesystemIoMode.set(DashboardOverviewRenderer.FilesystemIoMode.BOTH);
         selectedFilesystem.set(0);
         explainer.set(false);
         resetCursor();
@@ -573,7 +574,7 @@ public final class DashboardPage extends Page {
         rememberColumn(next);
         perCore.set(false);
         selectedCore.set(0);
-        filesystemWrite.set(false);
+        filesystemIoMode.set(DashboardOverviewRenderer.FilesystemIoMode.BOTH);
         selectedFilesystem.set(0);
         resetCursor();
     }
@@ -639,7 +640,8 @@ public final class DashboardPage extends Page {
                 if (mountPoint == null)
                     yield null;
                 FilesystemHistory history = filesystemHistory(mountPoint);
-                yield filesystemWrite.get() ? history.write() : history.read();
+                yield filesystemIoMode.get() == DashboardOverviewRenderer.FilesystemIoMode.WRITE
+                        ? history.write() : history.read();
             }
             case DISK_TOTAL ->
                 diskIoHistory;
@@ -743,8 +745,8 @@ public final class DashboardPage extends Page {
         Double cpuUsage = cpu == null ? null : cpu.totalUsagePercent();
         cpuHistory.append(cpuUsage == null ? Double.NaN : cpuUsage);
         appendCoreHistories(cpu);
-        networkRxHistory.append(network == null ? Double.NaN : mib(network.rxBytesPerSecond()));
-        networkTxHistory.append(network == null ? Double.NaN : mib(network.txBytesPerSecond()));
+        networkRxHistory.append(network == null ? Double.NaN : mbps(network.rxBytesPerSecond()));
+        networkTxHistory.append(network == null ? Double.NaN : mbps(network.txBytesPerSecond()));
         memoryHistory.append(memory == null
                 ? Double.NaN
                 : ratio(memory.usedBytes(), memory.totalBytes()));
@@ -963,8 +965,12 @@ public final class DashboardPage extends Page {
         return selectedCore.get();
     }
 
+    DashboardOverviewRenderer.FilesystemIoMode testFilesystemIoMode() {
+        return filesystemIoMode.get();
+    }
+
     boolean testFilesystemWriteSelected() {
-        return filesystemWrite.get();
+        return filesystemIoMode.get() == DashboardOverviewRenderer.FilesystemIoMode.WRITE;
     }
 
     int testSelectedFilesystem() {
@@ -1034,6 +1040,11 @@ public final class DashboardPage extends Page {
         return bytes / (1024.0 * 1024);
     }
 
+    private static double mbps(Double bytesPerSecond) {
+        return bytesPerSecond == null
+                ? Double.NaN : bytesPerSecond * 8.0 / 1_000_000.0;
+    }
+
     private static double mib(Double bytesPerSecond) {
         return bytesPerSecond == null
                 ? Double.NaN : bytesPerSecond / (1024.0 * 1024);
@@ -1049,7 +1060,7 @@ public final class DashboardPage extends Page {
                 eventLog, pageError.get(), selectedCard.get(), details.get(), detailRange.get(),
                 detailCursor(), perCore.get(), explainer.get(), coreHistories.get(), selectedCore.get(),
                 coreCursors.get().stream().mapToInt(AtomicInteger::get).toArray(),
-                filesystemSeries(), filesystemWrite.get(), filteringEvents, eventFilterQuery,
+                filesystemSeries(), filesystemIoMode.get(), filteringEvents, eventFilterQuery,
                 selectedFilesystem.get(), eventsFocused.get(), eventsOpen.get(),
                 selectedEventIndex.get());
     }

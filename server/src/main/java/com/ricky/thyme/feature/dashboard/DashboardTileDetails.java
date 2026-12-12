@@ -165,9 +165,9 @@ final class DashboardTileDetails {
             return;
         }
         if (hasPositiveFiniteSample(swapSamples)) {
-            LineChart.drawCompactMulti(graphics, ix, chartY, iw, chartH, "%", List.of(
+            LineChart.drawCompactMirrored(graphics, ix, chartY, iw, chartH, "%",
                     new LineChart.Series("used", memSamples, Theme.memorySeries(), false, Theme.memoryGradient()),
-                    new LineChart.Series("swap", swapSamples, Theme.swapSeries(), true)),
+                    new LineChart.Series("swap", swapSamples, Theme.swapSeries(), false),
                     100.0, timeLabels, Theme.BRAILLE);
         } else
             LineChart.drawCompact(graphics, ix, chartY, iw, chartH, "%", memSamples,
@@ -248,6 +248,282 @@ final class DashboardTileDetails {
         }
         LineChart.drawCompact(graphics, ix, chartY, iw, chartH, "%", samples,
                 100.0, Theme.gpuSeries(), Theme.gpuGradient(), timeLabels, Theme.BRAILLE);
+    }
+
+    static void drawFilesystemTile(
+            TextGraphics graphics,
+            DashboardOverviewRenderer.TileRect tile,
+            ROverviewCard card,
+            RDashboardSnapshot snapshot,
+            RFilesystemSeries fs,
+            String error,
+            boolean selected,
+            String[] timeLabels) {
+        int x = tile.x();
+        int y = tile.y();
+        int width = tile.width();
+        int height = tile.height();
+        graphics.setBackgroundColor(Theme.page());
+        Panel.draw(graphics, x, y, width, height, null, selected ? Theme.accent() : Theme.hairline());
+
+        int ix = Panel.interiorX(x);
+        int iy = Panel.interiorY(y);
+        int iw = Panel.interiorW(width);
+        int ih = Panel.interiorH(height);
+        int padX = iw >= 28 ? 1 : 0;
+        int px = ix + padX;
+        int pw = iw - padX * 2;
+
+        String label = "Disk " + card.mountPoint();
+        Double readMib = fs == null ? null : toMib(fs.readBytesPerSecond());
+        Double writeMib = fs == null ? null : toMib(fs.writeBytesPerSecond());
+        String storageBadge = formatStorageBadge(fs);
+        drawFilesystemTitle(graphics, x, y, width, label, readMib, writeMib, storageBadge, selected);
+
+        if (iw < 2 || ih < 1)
+            return;
+        String tileErr = tileError(snapshot, error, "Disks",
+                fs == null && (snapshot == null || snapshot.disk() == null), false);
+        if (tileErr != null) {
+            Theme.put(graphics, px, iy, pw, tileErr, Theme.critical());
+            return;
+        }
+
+        TimeSeriesBuffer.Range range = TimeSeriesBuffer.Range.FIFTEEN_MINUTES;
+        double[] readSamples = fs == null ? new double[0] : fs.readHistory().samples(range);
+        double[] writeSamples = fs == null ? new double[0] : fs.writeHistory().samples(range);
+        if (!hasFiniteSample(readSamples) && !hasFiniteSample(writeSamples)) {
+            String waiting = pw >= 20 ? "waiting for samples" : "waiting";
+            String empty = snapshot != null && snapshot.disk() != null ? "no I/O data" : waiting;
+            drawCenteredMuted(graphics, px, iy + ih / 2, pw, empty);
+            return;
+        }
+
+        int detailRows = 0;
+        if (fs != null && ih >= 4) {
+            drawFilesystemStatsRow(graphics, px, iy, pw, fs, range);
+            detailRows = ih >= 10 ? 2 : 1;
+        }
+
+        int chartY = iy + detailRows;
+        int chartH = ih - detailRows;
+        if (chartH < 1)
+            return;
+        int capacity = LineChart.compactSampleCapacity(iw, chartH, "MB/s", Theme.BRAILLE);
+        double maxValue = DashboardOverviewRenderer.diskScaleOver(readSamples, writeSamples, capacity);
+        LineChart.drawCompactMirrored(graphics, ix, chartY, iw, chartH, "MB/s",
+                new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
+                new LineChart.Series("write", writeSamples, Theme.swapSeries(), false),
+                maxValue, timeLabels, Theme.BRAILLE);
+    }
+
+    private static void drawFilesystemTitle(
+            TextGraphics g, int x, int y, int width,
+            String label, Double readMib, Double writeMib, String rightBadge, boolean selected) {
+        int budget = width - 4;
+        if (budget <= 0)
+            return;
+        TextColor labelColor = selected ? Theme.accent() : Theme.inkSecondary();
+        TextColor arrowColor = selected ? Theme.accent() : Theme.inkMuted();
+        String prefix = selected ? " ▸ " : " ";
+        String arrow = " › ";
+        int maxCol = x + width - 2;
+
+        if (readMib == null && writeMib == null) {
+            drawSplitTitle(g, x, y, width, label, "n/a", Theme.inkMuted(),
+                    rightBadge, Theme.inkSecondary(), selected);
+            return;
+        }
+
+        String readFull = "R " + formatMibRate(readMib);
+        String writeFull = "W " + formatMibRate(writeMib);
+        TextColor readColor = readMib == null ? Theme.inkMuted() : Theme.ioSeries();
+        TextColor writeColor = writeMib == null ? Theme.inkMuted() : Theme.swapSeries();
+
+        int fullLeftLen = prefix.length() + label.length() + 3 + readFull.length() + 3 + writeFull.length();
+        String rightBlock = rightBadge != null ? " " + rightBadge + arrow : null;
+        if (rightBlock != null && fullLeftLen + 1 + rightBlock.length() <= budget) {
+            int col = x + 2;
+            col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
+            col = putSegment(g, col, y, maxCol, label, labelColor, true);
+            col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, readFull, readColor, true);
+            col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
+            putSegment(g, col, y, maxCol, writeFull, writeColor, true);
+            int rx = maxCol - rightBlock.length();
+            String badge = " " + rightBadge;
+            Theme.put(g, rx, y, badge.length(), badge, Theme.inkSecondary(), false);
+            Theme.put(g, rx + badge.length(), y, arrow.length(), arrow, arrowColor, selected);
+            return;
+        }
+        if (fullLeftLen + arrow.length() <= budget) {
+            int col = x + 2;
+            col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
+            col = putSegment(g, col, y, maxCol, label, labelColor, true);
+            col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, readFull, readColor, true);
+            col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, writeFull, writeColor, true);
+            putSegment(g, col, y, maxCol, arrow, arrowColor, selected);
+            return;
+        }
+        int spaceLeftLen = prefix.length() + label.length() + 1 + readFull.length() + 1 + writeFull.length();
+        if (spaceLeftLen + 1 <= budget) {
+            String tierArrow = spaceLeftLen + arrow.length() <= budget ? arrow : "›";
+            int col = x + 2;
+            col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
+            col = putSegment(g, col, y, maxCol, label, labelColor, true);
+            col = putSegment(g, col, y, maxCol, " ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, readFull, readColor, true);
+            col = putSegment(g, col, y, maxCol, " ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, writeFull, writeColor, true);
+            putSegment(g, col, y, maxCol, tierArrow, arrowColor, selected);
+            return;
+        }
+        String readCompact = "R" + formatMibRateCompact(readMib);
+        String writeCompact = "W" + formatMibRateCompact(writeMib);
+        int compactLen = prefix.length() + label.length() + 1 + readCompact.length() + 1 + writeCompact.length();
+        if (compactLen + arrow.length() <= budget) {
+            int col = x + 2;
+            col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
+            col = putSegment(g, col, y, maxCol, label, labelColor, true);
+            col = putSegment(g, col, y, maxCol, " ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, readCompact, readColor, true);
+            col = putSegment(g, col, y, maxCol, " ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, maxCol, writeCompact, writeColor, true);
+            putSegment(g, col, y, maxCol, arrow, arrowColor, selected);
+            return;
+        }
+        String fallback = prefix + label + " " + readCompact + " " + writeCompact + arrow;
+        Theme.put(g, x + 2, y, budget, Theme.clipToWidth(fallback, budget), labelColor, true);
+    }
+
+    private static void drawFilesystemStatsRow(
+            TextGraphics g, int x, int y, int w, RFilesystemSeries fs, TimeSeriesBuffer.Range range) {
+        double readAvg = fs.readHistory().average(range);
+        double readPeak = fs.readHistory().peak(range);
+        double writeAvg = fs.writeHistory().average(range);
+        double writePeak = fs.writeHistory().peak(range);
+        String readLat = formatLatencyMs(fs.averageReadLatencyMillis());
+        String writeLat = formatLatencyMs(fs.averageWriteLatencyMillis());
+        Double active = fs.utilizationPercent();
+        int col = x;
+        int limit = x + w;
+
+        if (w >= 60) {
+            col = putSegment(g, col, y, limit, "▲ R ", Theme.ioSeries(), true);
+            col = putSegment(g, col, y, limit, "avg ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRate(readAvg),
+                    Double.isFinite(readAvg) ? Theme.ink() : Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, " pk ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRate(readPeak),
+                    Double.isFinite(readPeak) ? Theme.ink() : Theme.inkMuted(), false);
+            if (readLat != null && w >= 70)
+                col = putSegment(g, col, y, limit, " (" + readLat + ")", Theme.inkSecondary(), false);
+            col = putSegment(g, col, y, limit, " │ ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, "▼ W ", Theme.swapSeries(), true);
+            col = putSegment(g, col, y, limit, "avg ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRate(writeAvg),
+                    Double.isFinite(writeAvg) ? Theme.ink() : Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, " pk ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRate(writePeak),
+                    Double.isFinite(writePeak) ? Theme.ink() : Theme.inkMuted(), false);
+            if (writeLat != null && w >= 70)
+                col = putSegment(g, col, y, limit, " (" + writeLat + ")", Theme.inkSecondary(), false);
+            if (active != null && limit - col >= 11) {
+                col = putSegment(g, col, y, limit, " │ Act ", Theme.inkMuted(), false);
+                putSegment(g, col, y, limit, percent(active), Theme.utilizationColor(active), true);
+            }
+            return;
+        }
+        if (w >= 33) {
+            col = putSegment(g, col, y, limit, "▲ R ", Theme.ioSeries(), true);
+            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRate(readPeak),
+                    Double.isFinite(readPeak) ? Theme.ink() : Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, "▼ W ", Theme.swapSeries(), true);
+            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRate(writePeak),
+                    Double.isFinite(writePeak) ? Theme.ink() : Theme.inkMuted(), false);
+            if (active != null) {
+                String actPct = percent(active);
+                if (limit - col >= 7 + actPct.length()) {
+                    col = putSegment(g, col, y, limit, " · Act ", Theme.inkMuted(), false);
+                    putSegment(g, col, y, limit, actPct, Theme.utilizationColor(active), true);
+                } else if (limit - col >= 3 + actPct.length()) {
+                    col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
+                    putSegment(g, col, y, limit, actPct, Theme.utilizationColor(active), true);
+                }
+            }
+            return;
+        }
+        if (w >= 20) {
+            col = putSegment(g, col, y, limit, "▲R ", Theme.ioSeries(), true);
+            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, formatMibRateCompact(readPeak),
+                    Double.isFinite(readPeak) ? Theme.ink() : Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
+            col = putSegment(g, col, y, limit, "▼W ", Theme.swapSeries(), true);
+            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
+            putSegment(g, col, y, limit, formatMibRateCompact(writePeak),
+                    Double.isFinite(writePeak) ? Theme.ink() : Theme.inkMuted(), false);
+            return;
+        }
+        col = putSegment(g, col, y, limit, "▲R", Theme.ioSeries(), true);
+        col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
+        putSegment(g, col, y, limit, "▼W", Theme.swapSeries(), true);
+    }
+
+    private static Double toMib(Double bytesPerSecond) {
+        return bytesPerSecond == null ? null : bytesPerSecond / BYTES_PER_MIB;
+    }
+
+    private static String formatMibRate(Double mebibytesPerSecond) {
+        if (mebibytesPerSecond == null || !Double.isFinite(mebibytesPerSecond))
+            return "n/a";
+        if (mebibytesPerSecond >= 1000.0) {
+            double gbs = mebibytesPerSecond / 1000.0;
+            return gbs >= 100.0
+                    ? String.format(Locale.US, "%.0f GB/s", gbs)
+                    : String.format(Locale.US, "%.1f GB/s", gbs);
+        }
+        return mebibytesPerSecond >= 100.0
+                ? String.format(Locale.US, "%.0f MB/s", mebibytesPerSecond)
+                : String.format(Locale.US, "%.1f MB/s", mebibytesPerSecond);
+    }
+
+    private static String formatMibRateCompact(Double mebibytesPerSecond) {
+        if (mebibytesPerSecond == null || !Double.isFinite(mebibytesPerSecond))
+            return "n/a";
+        if (mebibytesPerSecond >= 1000.0)
+            return String.format(Locale.US, "%.1fG", mebibytesPerSecond / 1000.0);
+        return mebibytesPerSecond >= 100.0
+                ? String.format(Locale.US, "%.0fM", mebibytesPerSecond)
+                : String.format(Locale.US, "%.1fM", mebibytesPerSecond);
+    }
+
+    private static String formatLatencyMs(Double millis) {
+        if (millis == null || !Double.isFinite(millis))
+            return null;
+        return millis >= 10.0
+                ? String.format(Locale.US, "%.0fms", millis)
+                : String.format(Locale.US, "%.1fms", millis);
+    }
+
+    private static String formatStorageBadge(RFilesystemSeries fs) {
+        if (fs == null || fs.totalBytes() <= 0)
+            return null;
+        double totalGib = fs.totalBytes() / BYTES_PER_GIB;
+        if (totalGib >= 100.0) {
+            return String.format(Locale.US, "%.0f/%.0fG",
+                    fs.usedBytes() / BYTES_PER_GIB, totalGib);
+        }
+        if (totalGib >= 1.0) {
+            return String.format(Locale.US, "%.1f/%.1fG",
+                    fs.usedBytes() / BYTES_PER_GIB, totalGib);
+        }
+        return formatBytesCompact(fs.usedBytes()) + "/" + formatBytesCompact(fs.totalBytes());
     }
 
     // -------------------------------------------------------------------------
@@ -333,10 +609,12 @@ final class DashboardTileDetails {
 
         int curY = chartY + chartH;
         if (!compact) {
-            String legend = "● gpu   ○ vram";
-            Theme.put(graphics, ix, curY, iw, legend, Theme.inkSecondary());
+            int lcol = ix;
+            lcol = putSegment(graphics, lcol, curY, ix + iw, "● gpu", Theme.gpuSeries(), false);
+            lcol = putSegment(graphics, lcol, curY, ix + iw, "   ", Theme.inkMuted(), false);
+            lcol = putSegment(graphics, lcol, curY, ix + iw, "○ vram", Theme.memorySeries(), false);
             if (coverage != null) {
-                int nx = Math.max(ix + legend.length() + 2, ix + iw - coverage.length());
+                int nx = Math.max(lcol + 2, ix + iw - coverage.length());
                 Theme.put(graphics, nx, curY, Math.max(0, ix + iw - nx), coverage, Theme.inkMuted());
             }
             curY++;
@@ -651,7 +929,7 @@ final class DashboardTileDetails {
         String swapText = formatSwapSummary(mem);
         int col = x;
         int limit = x + w;
-        if (w >= 52) {
+        if (w >= 60) {
             col = putSegment(g, col, y, limit, "Used ", Theme.inkMuted(), false);
             col = putSegment(g, col, y, limit,
                     formatGiBShort(mem.usedBytes()) + "G (" + percent(usedPct) + ")",

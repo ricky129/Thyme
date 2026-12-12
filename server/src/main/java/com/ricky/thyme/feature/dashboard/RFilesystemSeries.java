@@ -20,7 +20,24 @@ public record RFilesystemSeries(
         Double utilizationPercent,
         List<String> backingDevices,
         TimeSeriesBuffer readHistory,
-        TimeSeriesBuffer writeHistory) {
+        TimeSeriesBuffer writeHistory,
+        Double averageReadLatencyMillis,
+        Double averageWriteLatencyMillis) {
+
+    public RFilesystemSeries(
+            String mountPoint,
+            String type,
+            long usedBytes,
+            long totalBytes,
+            Double readBytesPerSecond,
+            Double writeBytesPerSecond,
+            Double utilizationPercent,
+            List<String> backingDevices,
+            TimeSeriesBuffer readHistory,
+            TimeSeriesBuffer writeHistory) {
+        this(mountPoint, type, usedBytes, totalBytes, readBytesPerSecond, writeBytesPerSecond,
+                utilizationPercent, backingDevices, readHistory, writeHistory, null, null);
+    }
 
     public RFilesystemSeries {
         if (mountPoint == null || mountPoint.isBlank() || type == null)
@@ -43,6 +60,8 @@ public record RFilesystemSeries(
                 filesystem.utilizationPercent(),
                 filesystem.backingDevices(),
                 readHistory,
-                writeHistory);
+                writeHistory,
+                filesystem.averageReadLatencyMillis(),
+                filesystem.averageWriteLatencyMillis());
     }
 }

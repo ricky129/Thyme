@@ -121,6 +121,7 @@ public final class Theme {
             TextColor raised,
             TextColor hairline,
             TextColor baseline,
+            TextColor gridline,
             TextColor overlayBorder,
             TextColor ink,
             TextColor inkSecondary,
@@ -165,6 +166,7 @@ public final class Theme {
                 color(0x2b, 0x29, 0x26, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x8c, 0x83, 0x72, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x9a, 0x91, 0x81, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x52, 0x4d, 0x45, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x96, 0x8d, 0x7d, TextColor.ANSI.WHITE),
                 color(0xef, 0xe7, 0xd5, TextColor.ANSI.WHITE_BRIGHT),
                 color(0xc4, 0xbb, 0xa9, TextColor.ANSI.WHITE),
@@ -203,6 +205,7 @@ public final class Theme {
                 color(0x23, 0x2a, 0x2e, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x7f, 0x95, 0xa3, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x8f, 0xa3, 0xb0, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x43, 0x52, 0x5b, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x8c, 0x9a, 0xa6, TextColor.ANSI.WHITE),
                 color(0xea, 0xef, 0xf3, TextColor.ANSI.WHITE_BRIGHT),
                 color(0xb8, 0xc2, 0xcc, TextColor.ANSI.WHITE),
@@ -244,6 +247,7 @@ public final class Theme {
                 color(0x29, 0x29, 0x27, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x8f, 0x8d, 0x86, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x9d, 0x9b, 0x94, TextColor.ANSI.BLACK_BRIGHT),
+                color(0x50, 0x4e, 0x4a, TextColor.ANSI.BLACK_BRIGHT),
                 color(0x8f, 0x8d, 0x86, TextColor.ANSI.WHITE),
                 color(0xe8, 0xe6, 0xe0, TextColor.ANSI.WHITE_BRIGHT),
                 color(0xbc, 0xba, 0xb3, TextColor.ANSI.WHITE),
@@ -294,6 +298,7 @@ public final class Theme {
     public static TextColor raised()        { return current().raised(); }
     public static TextColor hairline()      { return current().hairline(); }
     public static TextColor baseline()      { return current().baseline(); }
+    public static TextColor gridline()      { return current().gridline(); }
     public static TextColor overlayBorder() { return current().overlayBorder(); }
     public static TextColor ink()           { return current().ink(); }
     public static TextColor inkSecondary()  { return current().inkSecondary(); }
@@ -389,6 +394,26 @@ public final class Theme {
         if (celsius >= TEMP_CRIT) return critical();
         if (celsius >= TEMP_WARN) return warm();
         return good();
+    }
+
+    /**
+     * Blends two series colours for cells where two overlapped curves intersect.
+     * Uses a lifted RGB midpoint in truecolor/256-colour terminals and falls back
+     * to {@link #ink()} in 16-colour mode.
+     */
+    public static TextColor blend(TextColor a, TextColor b) {
+        if (NO_COLOR) return TextColor.ANSI.DEFAULT;
+        if (a == null) return b != null ? b : ink();
+        if (b == null) return a;
+        if (a instanceof TextColor.RGB ra && b instanceof TextColor.RGB rb) {
+            int r = Math.min(255, ((ra.getRed() + rb.getRed()) / 2) + 24);
+            int g = Math.min(255, ((ra.getGreen() + rb.getGreen()) / 2) + 24);
+            int bl = Math.min(255, ((ra.getBlue() + rb.getBlue()) / 2) + 24);
+            if (TRUECOLOR) return new TextColor.RGB(r, g, bl);
+            if (INDEXED_256) return new TextColor.Indexed(nearest256(r, g, bl));
+            return ink();
+        }
+        return ink();
     }
 
     // -------------------------------------------------------------------------

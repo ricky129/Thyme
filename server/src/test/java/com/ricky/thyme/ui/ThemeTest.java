@@ -192,4 +192,25 @@ class ThemeTest {
         assertEquals(com.googlecode.lanterna.TextColor.ANSI.DEFAULT,
                 Theme.testGradientColor(gradient, 0.5, true, false, true));
     }
+
+    @Test
+    void blendReturnsNonNullColorForOverlappedSeries() {
+        var blended = Theme.blend(Theme.netRxSeries(), Theme.netTxSeries());
+        assertNotNull(blended);
+        assertNotNull(Theme.blend(null, Theme.netTxSeries()));
+        assertNotNull(Theme.blend(Theme.netRxSeries(), null));
+    }
+
+    @Test
+    void gridlineIsNonNullAcrossAllPresets() {
+        Theme.Preset previous = Theme.preset();
+        try {
+            for (Theme.Preset preset : Theme.Preset.values()) {
+                Theme.setPreset(preset);
+                assertNotNull(Theme.gridline(), "gridline must be defined for " + preset);
+            }
+        } finally {
+            Theme.setPreset(previous);
+        }
+    }
 }
