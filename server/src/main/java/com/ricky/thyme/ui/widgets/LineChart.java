@@ -144,7 +144,7 @@ public final class LineChart {
         boolean[] guideRows = drawYAxis(g, x, plotY, plotH, axisW, maxValue, unit, true);
 
         // ── Plot area ───────────────────────────────────────────────────────
-        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, cursorIndex, braille, guideRows);
+        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, cursorIndex, braille, guideRows, true);
 
         // ── X-axis ──────────────────────────────────────────────────────────
         drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
@@ -188,7 +188,7 @@ public final class LineChart {
                 Theme.put(g, px, y + h / 2, w - (px - x), placeholder, Theme.inkMuted());
                 return;
             }
-            drawPlot(g, x, y, w, h, samples, maxValue, color, gradient, -1, braille, null);
+            drawPlot(g, x, y, w, h, samples, maxValue, color, gradient, -1, braille, null, false);
             return;
         }
 
@@ -201,7 +201,7 @@ public final class LineChart {
         if (plotW < 2 || plotH < 1) return;
 
         drawYAxis(g, x, plotY, plotH, axisW, maxValue, unit, false);
-        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, -1, braille, null);
+        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, -1, braille, null, true);
         drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
     }
 
@@ -218,10 +218,10 @@ public final class LineChart {
 
         if (h < 4 || w < 10) {
             if (braille) {
-                drawBrailleMulti(g, x, y, w, h, series, maxValue, null);
+                drawBrailleMulti(g, x, y, w, h, series, maxValue, null, false);
             } else {
                 for (Series value : series)
-                    drawSeries(g, x, y, w, h, value, maxValue, false);
+                    drawSeries(g, x, y, w, h, value, maxValue, false, false);
             }
             return;
         }
@@ -235,20 +235,20 @@ public final class LineChart {
 
         drawYAxis(g, x, y, plotH, axisW, maxValue, unit, false);
         if (braille) {
-            drawBrailleMulti(g, plotX, y, plotW, plotH, series, maxValue, null);
+            drawBrailleMulti(g, plotX, y, plotW, plotH, series, maxValue, null, true);
         } else {
             for (Series value : series)
-                drawSeries(g, plotX, y, plotW, plotH, value, maxValue, false);
+                drawSeries(g, plotX, y, plotW, plotH, value, maxValue, false, true);
         }
         drawXAxis(g, plotX, y + plotH, plotW, showXLabels ? xLabels : null);
     }
 
     private static void drawSeries(TextGraphics g, int x, int y, int w, int h,
-            Series value, double maxValue, boolean braille) {
+            Series value, double maxValue, boolean braille, boolean alignToAxis) {
         if (value.dashed())
             drawDashedLine(g, x, y, w, h, value.samples(), maxValue, value.color());
         else
-            drawPlot(g, x, y, w, h, value.samples(), maxValue, value.color(), value.gradient(), -1, braille, null);
+            drawPlot(g, x, y, w, h, value.samples(), maxValue, value.color(), value.gradient(), -1, braille, null, alignToAxis);
     }
 
     /**
@@ -297,7 +297,7 @@ public final class LineChart {
         }
         boolean[] guideRows = drawYAxis(g, x, plotY, plotH, axisW, maxValue, unit, true);
         if (braille) {
-            drawBrailleMulti(g, plotX, plotY, plotW, plotH, series, maxValue, guideRows);
+            drawBrailleMulti(g, plotX, plotY, plotW, plotH, series, maxValue, guideRows, true);
         } else {
             drawGuideRows(g, plotX, plotY, plotW, plotH, guideRows);
             for (Series value : series) {
@@ -305,7 +305,7 @@ public final class LineChart {
                     drawDashedLine(g, plotX, plotY, plotW, plotH, value.samples(), maxValue, value.color());
                 else
                     drawPlot(g, plotX, plotY, plotW, plotH, value.samples(), maxValue,
-                            value.color(), value.gradient(), -1, false, null);
+                            value.color(), value.gradient(), -1, false, null, true);
             }
         }
         int column = cursorColumn(series.get(0).samples(), cursorIndex, plotW, braille);
@@ -389,13 +389,13 @@ public final class LineChart {
             drawMirroredYAxis(g, axisX, plotY, plotH, topH, botY, botH, axisW, maxValue, unit,
                     midRow, detailed, topGuides, botGuides);
         if (topH > 0)
-            drawMirroredHalf(g, plotX, plotY, plotW, topH, top, maxValue, braille, true, topGuides);
+            drawMirroredHalf(g, plotX, plotY, plotW, topH, top, maxValue, braille, true, topGuides, drawAxis);
         if (hasMidline) {
             g.setForegroundColor(Theme.baseline());
             g.putString(plotX, plotY + midRow, "─".repeat(plotW));
         }
         if (botH > 0)
-            drawMirroredHalf(g, plotX, botY, plotW, botH, bottom, maxValue, braille, false, botGuides);
+            drawMirroredHalf(g, plotX, botY, plotW, botH, bottom, maxValue, braille, false, botGuides, drawAxis);
     }
 
     private static void drawMirroredYAxis(TextGraphics g, int x, int y, int plotH,
@@ -434,7 +434,8 @@ public final class LineChart {
     }
 
     private static void drawMirroredHalf(TextGraphics g, int x, int y, int w, int h,
-            Series series, double maxValue, boolean braille, boolean upward, boolean[] guideRows) {
+            Series series, double maxValue, boolean braille, boolean upward, boolean[] guideRows,
+            boolean alignToAxis) {
         if (series == null || series.samples() == null || series.samples().length == 0 || maxValue <= 0) {
             String blank = " ".repeat(w);
             String guide = String.valueOf(GUIDE_CHAR).repeat(w);
@@ -450,19 +451,20 @@ public final class LineChart {
         }
         if (upward) {
             if (braille)
-                drawBraillePlot(g, x, y, w, h, series.samples(), maxValue, series.color(), series.gradient(), guideRows);
+                drawBraillePlot(g, x, y, w, h, series.samples(), maxValue, series.color(), series.gradient(), guideRows, alignToAxis);
             else
                 drawBlockPlot(g, x, y, w, h, series.samples(), maxValue, series.color(), series.gradient(), guideRows);
         } else {
             if (braille)
-                drawBraillePlotDown(g, x, y, w, h, series.samples(), maxValue, series.color(), series.gradient(), guideRows);
+                drawBraillePlotDown(g, x, y, w, h, series.samples(), maxValue, series.color(), series.gradient(), guideRows, alignToAxis);
             else
                 drawBlockPlotDown(g, x, y, w, h, series.samples(), maxValue, series.color(), series.gradient(), guideRows);
         }
     }
 
     private static void drawBraillePlotDown(TextGraphics g, int x, int y, int w, int h,
-            double[] samples, double maxValue, TextColor color, Theme.Gradient gradient, boolean[] guideRows) {
+            double[] samples, double maxValue, TextColor color, Theme.Gradient gradient,
+            boolean[] guideRows, boolean alignToAxis) {
         int capacity = w * 2;
         int count = Math.min(samples.length, capacity);
         int pad = capacity - count;
@@ -471,8 +473,8 @@ public final class LineChart {
             for (int col = 0; col < w; col++) {
                 double left = sampleAt(samples, col * 2, pad, count);
                 double right = sampleAt(samples, col * 2 + 1, pad, count);
-                int leftDots = brailleDotsDown(left, 0, 1, maxValue);
-                int rightDots = brailleDotsDown(right, 0, 1, maxValue);
+                int leftDots = brailleDotsDown(left, 0, 1, maxValue, alignToAxis);
+                int rightDots = brailleDotsDown(right, 0, 1, maxValue, alignToAxis);
                 if (leftDots == 0 && rightDots == 0) {
                     if (isGuide) {
                         g.setForegroundColor(Theme.gridline());
@@ -495,8 +497,8 @@ public final class LineChart {
                 for (int col = 0; col < w; col++) {
                     double left = sampleAt(samples, col * 2, pad, count);
                     double right = sampleAt(samples, col * 2 + 1, pad, count);
-                    int leftDots = brailleDotsDown(left, row, h, maxValue);
-                    int rightDots = brailleDotsDown(right, row, h, maxValue);
+                    int leftDots = brailleDotsDown(left, row, h, maxValue, alignToAxis);
+                    int rightDots = brailleDotsDown(right, row, h, maxValue, alignToAxis);
                     if (leftDots == 0 && rightDots == 0) {
                         g.setForegroundColor(Theme.gridline());
                         g.putString(x + col, y + row, String.valueOf(GUIDE_CHAR));
@@ -510,8 +512,8 @@ public final class LineChart {
                 for (int col = 0; col < w; col++) {
                     double left = sampleAt(samples, col * 2, pad, count);
                     double right = sampleAt(samples, col * 2 + 1, pad, count);
-                    int leftDots = brailleDotsDown(left, row, h, maxValue);
-                    int rightDots = brailleDotsDown(right, row, h, maxValue);
+                    int leftDots = brailleDotsDown(left, row, h, maxValue, alignToAxis);
+                    int rightDots = brailleDotsDown(right, row, h, maxValue, alignToAxis);
                     rowChars[col] = leftDots == 0 && rightDots == 0
                             ? ' ' : brailleCharDown(leftDots, rightDots);
                 }
@@ -520,10 +522,17 @@ public final class LineChart {
         }
     }
 
-    private static int brailleDotsDown(double value, int row, int height, double maxValue) {
-        if (Double.isNaN(value) || maxValue <= 0) return 0;
-        double ratio = Math.max(0, Math.min(1.0, value / maxValue));
-        int total = Math.max(1, (int) Math.round(ratio * height * 4));
+    private static int brailleSubHeight(int height, boolean alignToAxis) {
+        return alignToAxis ? Math.max(2, height * 4 - 2) : height * 4;
+    }
+
+    private static int brailleDotsDown(double value, int row, int height, double maxValue, boolean alignToAxis) {
+        if (!Double.isFinite(value) || maxValue <= 0) return 0;
+        double ratio = Math.max(0.0, Math.min(1.0, value / maxValue));
+        int maxDots = brailleSubHeight(height, alignToAxis);
+        int total = alignToAxis
+                ? 1 + (int) Math.round(ratio * (maxDots - 1))
+                : Math.max(1, (int) Math.round(ratio * maxDots));
         int fromTop = row * 4;
         return Math.max(0, Math.min(4, total - fromTop));
     }
@@ -542,7 +551,7 @@ public final class LineChart {
         for (int col = 0; col < w; col++) {
             int si = start + col;
             if (si >= samples.length) break;
-            if (!Double.isNaN(samples[si])) {
+            if (Double.isFinite(samples[si])) {
                 double v = Math.max(0, Math.min(maxValue, samples[si]));
                 int screenCol = samples.length < w ? w - samples.length + si : col;
                 drawBlockColumnDown(g, x + screenCol, y, h, v, maxValue, color, gradient);
@@ -725,7 +734,8 @@ public final class LineChart {
             Theme.Gradient gradient,
             int cursorIndex,
             boolean braille,
-            boolean[] guideRows) {
+            boolean[] guideRows,
+            boolean alignToAxis) {
 
         if (samples == null || samples.length == 0) {
             String msg = "waiting for samples";
@@ -735,7 +745,7 @@ public final class LineChart {
         }
 
         if (braille)
-            drawBraillePlot(g, x, y, w, h, samples, maxValue, color, gradient, guideRows);
+            drawBraillePlot(g, x, y, w, h, samples, maxValue, color, gradient, guideRows, alignToAxis);
         else
             drawBlockPlot(g, x, y, w, h, samples, maxValue, color, gradient, guideRows);
 
@@ -755,7 +765,7 @@ public final class LineChart {
         for (int col = 0; col < w; col++) {
             int si = start + col;
             if (si >= samples.length) break;
-            if (!Double.isNaN(samples[si])) {
+            if (Double.isFinite(samples[si])) {
                 double v = Math.max(0, Math.min(maxValue, samples[si]));
                 int screenCol = samples.length < w ? w - samples.length + si : col;
                 drawBlockColumn(g, x + screenCol, y, h, v, maxValue, color, gradient);
@@ -770,7 +780,8 @@ public final class LineChart {
      * doubled.
      */
     private static void drawBraillePlot(TextGraphics g, int x, int y, int w, int h,
-            double[] samples, double maxValue, TextColor color, Theme.Gradient gradient, boolean[] guideRows) {
+            double[] samples, double maxValue, TextColor color, Theme.Gradient gradient,
+            boolean[] guideRows, boolean alignToAxis) {
         int capacity = w * 2;
         int count = Math.min(samples.length, capacity);
         int pad = capacity - count;
@@ -779,8 +790,8 @@ public final class LineChart {
             for (int col = 0; col < w; col++) {
                 double left = sampleAt(samples, col * 2, pad, count);
                 double right = sampleAt(samples, col * 2 + 1, pad, count);
-                int leftDots = brailleDots(left, 0, 1, maxValue);
-                int rightDots = brailleDots(right, 0, 1, maxValue);
+                int leftDots = brailleDots(left, 0, 1, maxValue, alignToAxis);
+                int rightDots = brailleDots(right, 0, 1, maxValue, alignToAxis);
                 if (leftDots == 0 && rightDots == 0) {
                     if (isGuide) {
                         g.setForegroundColor(Theme.gridline());
@@ -803,8 +814,8 @@ public final class LineChart {
                 for (int col = 0; col < w; col++) {
                     double left = sampleAt(samples, col * 2, pad, count);
                     double right = sampleAt(samples, col * 2 + 1, pad, count);
-                    int leftDots = brailleDots(left, row, h, maxValue);
-                    int rightDots = brailleDots(right, row, h, maxValue);
+                    int leftDots = brailleDots(left, row, h, maxValue, alignToAxis);
+                    int rightDots = brailleDots(right, row, h, maxValue, alignToAxis);
                     if (leftDots == 0 && rightDots == 0) {
                         g.setForegroundColor(Theme.gridline());
                         g.putString(x + col, y + row, String.valueOf(GUIDE_CHAR));
@@ -818,8 +829,8 @@ public final class LineChart {
                 for (int col = 0; col < w; col++) {
                     double left = sampleAt(samples, col * 2, pad, count);
                     double right = sampleAt(samples, col * 2 + 1, pad, count);
-                    int leftDots = brailleDots(left, row, h, maxValue);
-                    int rightDots = brailleDots(right, row, h, maxValue);
+                    int leftDots = brailleDots(left, row, h, maxValue, alignToAxis);
+                    int rightDots = brailleDots(right, row, h, maxValue, alignToAxis);
                     rowChars[col] = leftDots == 0 && rightDots == 0
                             ? ' ' : brailleChar(leftDots, rightDots);
                 }
@@ -835,11 +846,11 @@ public final class LineChart {
      * so no dots are ever erased and terminal transparency is preserved.
      */
     private static void drawBrailleMulti(TextGraphics g, int x, int y, int w, int h,
-            List<Series> series, double maxValue, boolean[] guideRows) {
+            List<Series> series, double maxValue, boolean[] guideRows, boolean alignToAxis) {
         if (w < 1 || h < 1 || series == null || series.isEmpty() || maxValue <= 0)
             return;
         int subW = w * 2;
-        int subH = h * 4;
+        int subH = brailleSubHeight(h, alignToAxis);
         int[][] masks = new int[series.size()][w * h];
         for (int sIdx = 0; sIdx < series.size(); sIdx++) {
             Series s = series.get(sIdx);
@@ -948,10 +959,13 @@ public final class LineChart {
     }
 
     /** Number of lit dots (0-4) in one braille cell for the given value and row. */
-    private static int brailleDots(double value, int row, int height, double maxValue) {
-        if (Double.isNaN(value) || maxValue <= 0) return 0;
-        double ratio = Math.max(0, Math.min(1.0, value / maxValue));
-        int total = Math.max(1, (int) Math.round(ratio * height * 4));
+    private static int brailleDots(double value, int row, int height, double maxValue, boolean alignToAxis) {
+        if (!Double.isFinite(value) || maxValue <= 0) return 0;
+        double ratio = Math.max(0.0, Math.min(1.0, value / maxValue));
+        int maxDots = brailleSubHeight(height, alignToAxis);
+        int total = alignToAxis
+                ? 1 + (int) Math.round(ratio * (maxDots - 1))
+                : Math.max(1, (int) Math.round(ratio * maxDots));
         int fromBottom = (height - 1 - row) * 4;
         return Math.max(0, Math.min(4, total - fromBottom));
     }
@@ -984,12 +998,13 @@ public final class LineChart {
             int si = start + col;
             if (si >= samples.length) break;
             double value = samples[si];
-            if (Double.isNaN(value)) continue;
+            if (!Double.isFinite(value)) continue;
             boolean positive = value > 0;
             boolean touchesPositive = hasPositiveSample(samples, si - 1)
                     || hasPositiveSample(samples, si + 1);
             if (!positive && !touchesPositive) continue;
-            int filledRows = Math.max(1, (int) Math.round(value / maxValue * h));
+            double ratio = Math.max(0.0, Math.min(1.0, value / maxValue));
+            int filledRows = Math.max(1, (int) Math.round(ratio * h));
             int screenCol = samples.length < w ? w - samples.length + si : col;
             g.putString(x + screenCol, y + h - filledRows, "·");
         }

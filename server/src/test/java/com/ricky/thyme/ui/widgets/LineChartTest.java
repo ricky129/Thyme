@@ -536,6 +536,116 @@ class LineChartTest {
         }
     }
 
+    @Test
+    void braillePlotsNeverExtendPastMaxLineAcrossAllChartModes() throws Exception {
+        final int upperHalfMask = 0x01 | 0x02 | 0x08 | 0x10;
+        final int lowerHalfMask = 0x04 | 0x40 | 0x20 | 0x80;
+        double[] atAndOverMax = {100.0, 125.0, 100.0, 150.0};
+
+        // 1. Standard titled area chart (draw)
+        var drawTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 12, drawTerm)) {
+            LineChart.draw(screen.newTextGraphics(), 0, 0, 40, 12, "CPU", "%",
+                    atAndOverMax, 100.0, Theme.cpuSeries(), Theme.cpuGradient(), -1, null, null, true);
+            screen.refresh();
+            char topRight = drawTerm[0].getCharacter(39, CHART_Y).getCharacter();
+            assertTrue(topRight >= 0x2800 && topRight <= 0x28FF, "100% sample must draw braille on top row");
+            int bits = topRight - 0x2800;
+            assertEquals(0, bits & upperHalfMask, "draw() must not light dots above the 100% guide line");
+            assertTrue((bits & lowerHalfMask) != 0, "draw() must reach the 100% guide line");
+        }
+
+        // 2. Compact chart with Y-axis vs axisless mini-plot
+        var compactTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 8, compactTerm)) {
+            LineChart.drawCompact(screen.newTextGraphics(), 0, 0, 40, 8, "%",
+                    atAndOverMax, 100.0, Theme.cpuSeries(), null, true);
+            screen.refresh();
+            char topRight = compactTerm[0].getCharacter(39, 0).getCharacter();
+            assertTrue(topRight >= 0x2800 && topRight <= 0x28FF);
+            assertEquals(0, (topRight - 0x2800) & upperHalfMask,
+                    "drawCompact() with Y-axis must not light dots above the 100% label midline");
+        }
+        var miniTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(20, 2, miniTerm)) {
+            LineChart.drawCompact(screen.newTextGraphics(), 0, 0, 20, 2, "%",
+                    atAndOverMax, 100.0, Theme.cpuSeries(), null, true);
+            screen.refresh();
+            assertEquals('⣿', miniTerm[0].getCharacter(19, 0).getCharacter(),
+                    "axisless mini-plot should still use the full braille cell height");
+        }
+
+        // 3. Multi-series braille curves (drawMulti and drawCompactMulti) + block dashed clamping
+        var multiTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 12, multiTerm)) {
+            LineChart.drawMulti(screen.newTextGraphics(), 0, 0, 40, 12, "GPU", "%",
+                    List.of(new LineChart.Series("gpu", atAndOverMax, Theme.gpuSeries(), false),
+                            new LineChart.Series("vram", atAndOverMax, Theme.memorySeries(), true)),
+                    100.0, -1, null, null, true);
+            screen.refresh();
+            char topRight = multiTerm[0].getCharacter(39, CHART_Y).getCharacter();
+            assertTrue(topRight >= 0x2800 && topRight <= 0x28FF);
+            assertEquals(0, (topRight - 0x2800) & upperHalfMask,
+                    "drawMulti() must not light dots above the 100% guide line");
+        }
+        var compactMultiTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 8, compactMultiTerm)) {
+            LineChart.drawCompactMulti(screen.newTextGraphics(), 0, 0, 40, 8, "%",
+                    List.of(new LineChart.Series("a", atAndOverMax, Theme.gpuSeries(), false)),
+                    100.0, null, true);
+            screen.refresh();
+            char topRight = compactMultiTerm[0].getCharacter(39, 0).getCharacter();
+            assertTrue(topRight >= 0x2800 && topRight <= 0x28FF);
+            assertEquals(0, (topRight - 0x2800) & upperHalfMask,
+                    "drawCompactMulti() with Y-axis must not light dots above the 100% midline");
+        }
+        var dashedTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 12, dashedTerm)) {
+            LineChart.drawMulti(screen.newTextGraphics(), 0, 0, 40, 12, "GPU", "%",
+                    List.of(new LineChart.Series("vram", new double[]{150.0}, Theme.memorySeries(), true)),
+                    100.0, -1, null, null, false);
+            screen.refresh();
+            assertFalse(dashedTerm[0].getCharacter(39, 0).getCharacter() == '·',
+                    "block dashed series over maxValue must not draw above the plot onto the title row");
+        }
+
+        // 4. Mirrored charts (drawMirrored and drawCompactMirrored): neither top nor bottom exceeds max line
+        var mirroredTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(50, 21, mirroredTerm)) {
+            LineChart.drawMirrored(screen.newTextGraphics(), 0, 0, 50, 21, "Network", "Mbps",
+                    new LineChart.Series("up", atAndOverMax, Theme.netTxSeries(), false),
+                    new LineChart.Series("down", atAndOverMax, Theme.netRxSeries(), false),
+                    100.0, -1, null, null, true);
+            screen.refresh();
+            char topRight = mirroredTerm[0].getCharacter(49, 1).getCharacter();
+            char botRight = mirroredTerm[0].getCharacter(49, 19).getCharacter();
+            assertTrue(topRight >= 0x2800 && topRight <= 0x28FF);
+            assertTrue(botRight >= 0x2800 && botRight <= 0x28FF);
+            assertEquals(0, (topRight - 0x2800) & upperHalfMask,
+                    "drawMirrored() top half must not extend above the top max guide line");
+            assertEquals(0, (botRight - 0x2800) & lowerHalfMask,
+                    "drawMirrored() bottom half must not extend below the bottom max guide line");
+            assertTrue(((botRight - 0x2800) & upperHalfMask) != 0,
+                    "drawMirrored() bottom half must reach the bottom max guide line");
+        }
+        var compactMirroredTerm = new DefaultVirtualTerminal[1];
+        try (TerminalScreen screen = screen(40, 10, compactMirroredTerm)) {
+            LineChart.drawCompactMirrored(screen.newTextGraphics(), 0, 0, 40, 10, "Mbps",
+                    new LineChart.Series("up", atAndOverMax, Theme.netTxSeries(), false),
+                    new LineChart.Series("down", atAndOverMax, Theme.netRxSeries(), false),
+                    100.0, null, true);
+            screen.refresh();
+            char topRight = compactMirroredTerm[0].getCharacter(39, 0).getCharacter();
+            char botRight = compactMirroredTerm[0].getCharacter(39, 8).getCharacter();
+            assertTrue(topRight >= 0x2800 && topRight <= 0x28FF);
+            assertTrue(botRight >= 0x2800 && botRight <= 0x28FF);
+            assertEquals(0, (topRight - 0x2800) & upperHalfMask,
+                    "drawCompactMirrored() top half must not extend above the top max midline");
+            assertEquals(0, (botRight - 0x2800) & lowerHalfMask,
+                    "drawCompactMirrored() bottom half must not extend below the bottom max midline");
+        }
+    }
+
     private static String terminalText(DefaultVirtualTerminal terminal, int width, int height) {
         StringBuilder sb = new StringBuilder();
         for (int row = 0; row < height; row++) {

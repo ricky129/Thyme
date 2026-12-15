@@ -341,20 +341,6 @@ class UiSnapshotTest {
         return history;
     }
 
-    private static TimeSeriesBuffer flatHistory(double value, int count) {
-        TimeSeriesBuffer history = new TimeSeriesBuffer();
-        for (int i = 0; i < count; i++)
-            history.append(value);
-        return history;
-    }
-
-    private static TimeSeriesBuffer swapDropHistory(int count) {
-        TimeSeriesBuffer history = new TimeSeriesBuffer();
-        for (int i = 0; i < count; i++)
-            history.append(i < count - 30 ? 40.0 : 0.0);
-        return history;
-    }
-
     private static void writeSnapshot(String name, TerminalSize size, Drawer drawer) throws IOException {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         String text;

@@ -238,7 +238,7 @@ public final class DashboardOverviewRenderer {
                 selectedCard, List.of(), List.of(), "", false);
         if (details) {
             drawDetail(graphics, width, footerY, snapshot, cpuHistory, memoryHistory,
-                    swapHistory, networkRxHistory, new TimeSeriesBuffer(),
+                    networkRxHistory, new TimeSeriesBuffer(),
                     RGpuSeries.ofUtilization(gpuHistory), diskIoHistory, selectedCard,
                     TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true, List.of(), 0,
                     new int[0], List.of(), FilesystemIoMode.BOTH, -1);
@@ -476,7 +476,7 @@ public final class DashboardOverviewRenderer {
                     eventFilter, selectedEventIndex);
         else if (details) {
             drawDetail(graphics, width, height - 1, snapshot, cpuHistory, memoryHistory,
-                    swapHistory, networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, selectedCard,
+                    networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, selectedCard,
                     range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
                     filesystems, filesystemIoMode, selectedFilesystem);
         }
@@ -488,7 +488,7 @@ public final class DashboardOverviewRenderer {
 
     private static void drawDetail(TextGraphics graphics, int width, int height,
             RDashboardSnapshot snapshot, TimeSeriesBuffer cpuHistory,
-            TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
+            TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             RGpuSeries gpuSeries,
             TimeSeriesBuffer diskIoHistory, int selectedCard,
