@@ -232,16 +232,18 @@ class DashboardOverviewRendererTest {
             assertTrue(text.contains("C0") && text.contains("C3"), "CPU tile must show per-core stats");
             assertTrue(text.contains("Load avg: 0.39 0.63 0.61"), "CPU tile must show load averages");
             assertFalse(text.contains("Core 0"), "Homepage CPU must use C0.. labels, not Core 0");
-            // RAM bar-free details
-            assertTrue(text.contains("Avail") && text.contains("Swap"),
-                    "RAM tile must show available and swap");
-            // GPU clean name + ENC/DEC bar + VRAM/PCIe details
+            // RAM single-row title (no interior Avail/Swap row on homepage)
+            assertTrue(text.contains("11.0/16.0 GiB"), "RAM tile must show used/total GiB in title");
+            assertFalse(text.contains("Avail") || text.contains("Swap"),
+                    "Homepage RAM tile must stay single-row without Avail/Swap");
+            // GPU single-row title (no interior VRAM row, no ENC/DEC or PCIe TX/RX on homepage)
             assertTrue(text.contains("GeForce GTX 1050"), "GPU tile must show bracketed marketing name");
             assertFalse(text.contains("GP107 ["), "GPU tile should strip raw PCI codename prefix");
             assertTrue(text.contains("139 MHz"), "GPU tile must show core clock");
-            assertTrue(text.contains("405MHz"), "GPU tile must show memory clock");
-            assertTrue(text.contains("ENC") && text.contains("DEC"), "GPU tile must show ENC/DEC");
-            assertTrue(text.contains("TX") && text.contains("RX"), "GPU tile must show PCIe TX/RX");
+            assertFalse(text.contains("VRAM"), "Homepage GPU tile must omit VRAM label");
+            assertFalse(text.contains("405MHz"), "Homepage GPU tile must omit VRAM frequency");
+            assertFalse(text.contains("ENC") || text.contains("DEC"), "Homepage GPU tile must stay clean without ENC/DEC");
+            assertFalse(text.contains("KiB/s") || text.contains(" RX "), "Homepage GPU tile must stay clean without PCIe TX/RX");
         }
 
         // Rich multi-panel GPU drill-in
@@ -440,13 +442,14 @@ class DashboardOverviewRendererTest {
                     false, false, 0);
             screen.refresh();
             String text = terminalText(wideTerm);
-            assertTrue(text.contains("↓100 Mbps") && text.contains("↑10.0 Mbps"),
+            assertTrue(text.contains("↓ 100 Mbps") && text.contains("↑10.0 Mbps"),
                     "Network tile must convert bytes/s to Mbps");
-            assertTrue(text.contains("Disk / · R 1.2 MB/s · W 0.8 MB/s"), "Wide disk tile must show split R/W in title");
+            assertTrue(text.contains("Disk / · ▲ 1.2 MB/s · ▼ 0.8 MB/s · Lat  0.3ms"),
+                    "Wide disk tile must show split R/W with max latency in place of Act %");
             assertTrue(text.contains("120/480G"), "Wide disk tile must show storage badge");
-            assertTrue(text.contains("▲ R avg 1.2 MB/s pk 1.2 MB/s (0.2ms)"), "Wide disk tile must show read avg/pk/latency");
-            assertTrue(text.contains("▼ W avg 0.8 MB/s pk 0.8 MB/s (0.3ms)"), "Wide disk tile must show write avg/pk/latency");
-            assertTrue(text.contains("Act 12%"), "Wide disk tile must show active utilization");
+            assertFalse(text.contains("Act "), "Homepage disk tile must not show Act %");
+            assertFalse(text.contains("R avg ") || text.contains("W avg "), "Homepage disk tile must not show avg stats");
+            assertFalse(text.contains("pk "), "Homepage disk tile must not show peak stats");
         }
 
         // Compact breakpoints (80x24 and 48x15) render cleanly without exceptions
@@ -486,9 +489,9 @@ class DashboardOverviewRendererTest {
                     false, false, 0);
             screen.refresh();
             String text = terminalText(partialTerm);
-            assertTrue(text.contains("R n/a") && text.contains("W 3.5 MB/s"),
-                    "Missing read rate must render as n/a while write rate renders normally");
-            assertFalse(text.contains("R 0.0 MB/s"), "Missing read rate must never render as 0.0 MB/s");
+            assertTrue(text.contains("▲n/a") && text.contains("▼ 3.5 MB/s · Lat  0.0ms"),
+                    "Missing read rate must render as n/a while write rate renders normally with 0.0ms latency");
+            assertFalse(text.contains("▲ 0.0 MB/s"), "Missing read rate must never render as 0.0 MB/s");
         }
 
         // Missing both read and write with empty histories must show n/a and no I/O data
@@ -630,6 +633,344 @@ class DashboardOverviewRendererTest {
             assertFalse(text.contains("63 MB/s") || text.contains("188 MB/s"),
                     "disk drill-in must never show awkward rounded ticks like 63 or 188 MB/s");
         }
+    }
+
+    @Test
+    void keepsHomeCounterUnitsPinnedAtFixedColumnsAcrossValueRanges() throws IOException {
+        TerminalSize wide = new TerminalSize(120, 35);
+        long gib = 1024L * 1024 * 1024;
+        double mib = 1024.0 * 1024.0;
+        double[][] cases = {
+            // {cpuPct, cpuTemp, watts, netRxBytes, netTxBytes, diskReadMib, diskWriteMib, readLat, writeLat, actPct}
+            {5.0, 35.0, 7.13, 0.0, 62_500.0, 0.0, 0.4, 0.0, 0.1, 0.0},
+            {42.0, 54.0, 12.34, 1_537_500.0, 12_500_000.0, 12.3, 45.6, 12.3, 15.0, 42.0},
+            {100.0, 85.0, 105.0, 18_750_000.0, 125_000_000.0, 150.0, 1500.0, 100.0, 50.0, 100.0}
+        };
+
+        int netRxUnitCol = -1;
+        int netTxUnitCol = -1;
+        int diskReadUnitCol = -1;
+        int diskWriteUnitCol = -1;
+        int diskLatCol = -1;
+        int diskLatMsCol = -1;
+        int cpuTempUnitCol = -1;
+
+        for (double[] c : cases) {
+            RCpuSnapshot cpu = new RCpuSnapshot(
+                    "Intel(R) Core(TM) i3-9100F CPU @ 3.60GHz", "amd64", 2, c[0], c[1],
+                    List.of(new RCpuSnapshot.Core(0, c[0], 2_400_000_000L, c[1]),
+                            new RCpuSnapshot.Core(1, c[0], 2_400_000_000L, c[1])),
+                    c[2], new RCpuSnapshot.LoadAverage(0.39, 0.63, 0.61));
+            RDiskSnapshot.Filesystem root = new RDiskSnapshot.Filesystem(
+                    "/dev/nvme0n1p2", "/", "ext4", 480 * gib, 360 * gib, 120 * gib,
+                    List.of("nvme0n1p2"), c[5] * mib, c[6] * mib, c[9], c[7], c[8]);
+            RNetworkSnapshot net = new RNetworkSnapshot(c[3], c[4], List.of());
+            RDashboardSnapshot snap = new RDashboardSnapshot(
+                    Instant.now(), cpu,
+                    new RMemorySnapshot(16 * gib, 8 * gib, 0, 0),
+                    null, new RDiskSnapshot(List.of(), List.of(root)),
+                    List.of(), Map.of(), null, net);
+            List<RFilesystemSeries> fsSeries = List.of(
+                    RFilesystemSeries.from(root, history(c[5]), history(c[6])));
+
+            DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
+            try (Screen screen = new TerminalScreen(term)) {
+                screen.startScreen();
+                DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
+                        history(c[0]), history(50), new TimeSeriesBuffer(),
+                        history(c[3] * 8 / 1_000_000.0), history(c[4] * 8 / 1_000_000.0),
+                        RGpuSeries.empty(), history(c[5] + c[6]),
+                        new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                        false, false, List.of(history(c[0]), history(c[0])), 0, new int[]{-1, -1},
+                        fsSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                        false, false, 0);
+                screen.refresh();
+
+                String cpuRow = rowText(term, 2);
+                int curCpuTempUnit = cpuRow.indexOf("°C");
+                assertTrue(curCpuTempUnit > 0, "CPU title row must contain °C: " + cpuRow);
+                if (cpuTempUnitCol < 0)
+                    cpuTempUnitCol = curCpuTempUnit;
+                else
+                    assertEquals(cpuTempUnitCol, curCpuTempUnit, "CPU °C column must stay fixed: " + cpuRow);
+
+                String netRow = findRowContaining(term, "Network");
+                int curRxUnit = firstOf(netRow, "Mbps", "Gbps");
+                int curTxUnit = lastOf(netRow, "Mbps", "Gbps");
+                assertTrue(curRxUnit > 0 && curTxUnit > curRxUnit, "Network row must show RX/TX units: " + netRow);
+                if (netRxUnitCol < 0) {
+                    netRxUnitCol = curRxUnit;
+                    netTxUnitCol = curTxUnit;
+                } else {
+                    assertEquals(netRxUnitCol, curRxUnit, "Network RX unit must not shift: " + netRow);
+                    assertEquals(netTxUnitCol, curTxUnit, "Network TX unit must not shift: " + netRow);
+                }
+
+                String diskRow = findRowContaining(term, "Disk /");
+                int curReadUnit = firstOf(diskRow, "MB/s", "GB/s");
+                int curWriteUnit = lastOf(diskRow, "MB/s", "GB/s");
+                int curLat = diskRow.indexOf("Lat");
+                int curLatMs = diskRow.indexOf("ms");
+                assertTrue(curReadUnit > 0 && curWriteUnit > curReadUnit
+                        && curLat > curWriteUnit && curLatMs > curLat,
+                        "Disk row must show read/write units and Lat counter: " + diskRow);
+                if (diskReadUnitCol < 0) {
+                    diskReadUnitCol = curReadUnit;
+                    diskWriteUnitCol = curWriteUnit;
+                    diskLatCol = curLat;
+                    diskLatMsCol = curLatMs;
+                } else {
+                    assertEquals(diskReadUnitCol, curReadUnit, "Disk read unit must not shift: " + diskRow);
+                    assertEquals(diskWriteUnitCol, curWriteUnit, "Disk write unit must not shift: " + diskRow);
+                    assertEquals(diskLatCol, curLat, "Disk Lat must not shift: " + diskRow);
+                    assertEquals(diskLatMsCol, curLatMs, "Disk Lat ms must not shift: " + diskRow);
+                }
+            }
+        }
+    }
+
+    @Test
+    void alwaysShowsDiskLatencyAndColorsLatencyAndComponentTemperatures() throws IOException {
+        TerminalSize wide = new TerminalSize(158, 38);
+        long gib = 1024L * 1024 * 1024;
+        double mib = 1024.0 * 1024.0;
+
+        // Idle disk with null latencies must still display ( 0.0ms) in good() color
+        RDiskSnapshot.Filesystem idleFs = new RDiskSnapshot.Filesystem(
+                "/dev/nvme0n1p2", "/", "ext4", 480 * gib, 360 * gib, 120 * gib,
+                List.of("nvme0n1p2"), 0.0, 0.0, 0.0, null, null);
+        RCpuSnapshot coolCpu = new RCpuSnapshot(
+                "Intel(R) Core(TM) i3-9100F CPU @ 3.60GHz", "amd64", 2, 10.0, 35.0,
+                List.of(new RCpuSnapshot.Core(0, 10.0, 2_400_000_000L, 35.0),
+                        new RCpuSnapshot.Core(1, 10.0, 2_400_000_000L, 35.0)));
+        RGpuSnapshot coolGpu = new RGpuSnapshot(
+                "NVIDIA", "GP107 [GeForce GTX 1050]", "0000:01:00.0", 12.0,
+                2 * gib, 159 * (long) mib, 35.0, 20.0, 75.0, 139L, 405L,
+                10.0, 0.0, 0.0, 0L, 0L);
+        RDashboardSnapshot idleSnap = new RDashboardSnapshot(
+                Instant.now(), coolCpu, new RMemorySnapshot(16 * gib, 8 * gib, 0, 0),
+                List.of(coolGpu), new RDiskSnapshot(List.of(), List.of(idleFs)),
+                List.of(), Map.of());
+        List<RFilesystemSeries> idleSeries = List.of(
+                RFilesystemSeries.from(idleFs, history(0.0), history(0.0)));
+
+        DefaultVirtualTerminal idleTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(idleTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, idleSnap,
+                    history(10), history(50), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(history(10), history(10)), 0, new int[]{-1, -1},
+                    idleSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+
+            int diskRowIdx = findRowIndexContaining(idleTerm, "Disk /");
+            String diskRow = rowText(idleTerm, diskRowIdx);
+            assertTrue(diskRow.contains("▲ 0.0 MB/s · ▼ 0.0 MB/s · Lat  0.0ms"),
+                    "Idle disk must always display Lat  0.0ms: " + diskRow);
+            int firstMs = diskRow.indexOf("0.0ms");
+            assertEquals(com.ricky.thyme.ui.Theme.latencyColor(0.0),
+                    idleTerm.getCharacter(firstMs, diskRowIdx).getForegroundColor(),
+                    "0.0ms latency must use Theme.latencyColor(0.0)");
+            int badgeCol = diskRow.indexOf("120/480G");
+            assertEquals(com.ricky.thyme.ui.Theme.good(),
+                    idleTerm.getCharacter(badgeCol, diskRowIdx).getForegroundColor(),
+                    "25% used disk space badge must render in good() color");
+
+            int cpuRowIdx = findRowIndexContaining(idleTerm, "CPU");
+            int cpuTempCol = rowText(idleTerm, cpuRowIdx).indexOf("35°C");
+            assertEquals(com.ricky.thyme.ui.Theme.temperatureColor(35.0),
+                    idleTerm.getCharacter(cpuTempCol, cpuRowIdx).getForegroundColor(),
+                    "CPU header temperature must use Theme.temperatureColor");
+
+            int gpuRowIdx = findRowIndexContaining(idleTerm, "GPU");
+            String gpuRow = rowText(idleTerm, gpuRowIdx);
+            int gpuTempCol = gpuRow.indexOf("35°C");
+            assertEquals(com.ricky.thyme.ui.Theme.temperatureColor(35.0),
+                    idleTerm.getCharacter(gpuTempCol, gpuRowIdx).getForegroundColor(),
+                    "GPU header temperature must use Theme.temperatureColor");
+
+            int vramCol = gpuRow.indexOf("159M/2.0G");
+            assertTrue(vramCol > 0, "GPU title row must show inline VRAM usage without 'VRAM' label: " + gpuRow);
+            assertFalse(terminalText(idleTerm).contains("VRAM"), "Homepage GPU tile must not show 'VRAM' label");
+            assertEquals(com.ricky.thyme.ui.Theme.good(),
+                    idleTerm.getCharacter(vramCol, gpuRowIdx).getForegroundColor(),
+                    "Low VRAM usage (8%) must render in good() color");
+        }
+
+        // High latency (50ms crit), nearly full disk (95% used -> crit), high VRAM (95% -> crit), and hot CPU/GPU (80°C warn, 95°C crit)
+        RDiskSnapshot.Filesystem busyFs = new RDiskSnapshot.Filesystem(
+                "/dev/nvme0n1p2", "/", "ext4", 480 * gib, 24 * gib, 456 * gib,
+                List.of("nvme0n1p2"), 20.0 * mib, 40.0 * mib, 90.0, 15.0, 50.0);
+        RCpuSnapshot hotCpu = new RCpuSnapshot(
+                "Intel(R) Core(TM) i3-9100F CPU @ 3.60GHz", "amd64", 2, 10.0, 80.0,
+                List.of(new RCpuSnapshot.Core(0, 10.0, 2_400_000_000L, 80.0),
+                        new RCpuSnapshot.Core(1, 10.0, 2_400_000_000L, 80.0)));
+        RGpuSnapshot hotGpu = new RGpuSnapshot(
+                "NVIDIA", "GP107 [GeForce GTX 1050]", "0000:01:00.0", 12.0,
+                2 * gib, (long) (1.9 * gib), 95.0, 60.0, 75.0, 139L, 405L,
+                10.0, 0.0, 0.0, 0L, 0L);
+        RDashboardSnapshot hotSnap = new RDashboardSnapshot(
+                Instant.now(), hotCpu, new RMemorySnapshot(16 * gib, 8 * gib, 0, 0),
+                List.of(hotGpu), new RDiskSnapshot(List.of(), List.of(busyFs)),
+                List.of(), Map.of());
+        List<RFilesystemSeries> hotSeries = List.of(
+                RFilesystemSeries.from(busyFs, history(20.0), history(40.0)));
+
+        DefaultVirtualTerminal hotTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(hotTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, hotSnap,
+                    history(10), history(50), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(history(10), history(10)), 0, new int[]{-1, -1},
+                    hotSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                    false, false, 0);
+            screen.refresh();
+
+            int diskRowIdx = findRowIndexContaining(hotTerm, "Disk /");
+            String diskRow = rowText(hotTerm, diskRowIdx);
+            assertTrue(diskRow.contains("Lat 50.0ms"), "Disk Lat must show max(15.0, 50.0) = 50.0ms: " + diskRow);
+            int critLatCol = diskRow.indexOf("50.0ms");
+            assertEquals(com.ricky.thyme.ui.Theme.critical(),
+                    hotTerm.getCharacter(critLatCol, diskRowIdx).getForegroundColor(),
+                    "50.0ms latency must render in critical() color");
+            int fullBadgeCol = diskRow.indexOf("456/480G");
+            assertEquals(com.ricky.thyme.ui.Theme.critical(),
+                    hotTerm.getCharacter(fullBadgeCol, diskRowIdx).getForegroundColor(),
+                    "95% used disk space badge must render in critical() color");
+
+            int cpuRowIdx = findRowIndexContaining(hotTerm, "CPU");
+            int cpuTempCol = rowText(hotTerm, cpuRowIdx).indexOf("80°C");
+            assertEquals(com.ricky.thyme.ui.Theme.warm(),
+                    hotTerm.getCharacter(cpuTempCol, cpuRowIdx).getForegroundColor(),
+                    "80°C CPU header temperature must render in warm() color");
+
+            int gpuRowIdx = findRowIndexContaining(hotTerm, "GPU");
+            String gpuRow = rowText(hotTerm, gpuRowIdx);
+            int gpuTempCol = gpuRow.indexOf("95°C");
+            assertEquals(com.ricky.thyme.ui.Theme.critical(),
+                    hotTerm.getCharacter(gpuTempCol, gpuRowIdx).getForegroundColor(),
+                    "95°C GPU header temperature must render in critical() color");
+
+            int hotVramCol = gpuRow.indexOf("1.9G/2.0G");
+            assertTrue(hotVramCol > 0, "GPU title row must show inline 1.9G/2.0G: " + gpuRow);
+            assertEquals(com.ricky.thyme.ui.Theme.critical(),
+                    hotTerm.getCharacter(hotVramCol, gpuRowIdx).getForegroundColor(),
+                    "95% VRAM usage must render in critical() color");
+        }
+    }
+
+    @Test
+    void adaptsTileDetailsWithoutClippingCountersAcrossSizes() throws IOException {
+        long gib = 1024L * 1024 * 1024;
+        long mib = 1024L * 1024;
+        RCpuSnapshot cpu = new RCpuSnapshot(
+                "Intel(R) Core(TM) i3-9100F CPU @ 3.60GHz", "amd64", 4, 14.0, 28.0,
+                List.of(
+                        new RCpuSnapshot.Core(0, 16.0, 800_000_000L, 28.0),
+                        new RCpuSnapshot.Core(1, 9.0, 800_000_000L, 28.0),
+                        new RCpuSnapshot.Core(2, 20.0, 800_000_000L, 28.0),
+                        new RCpuSnapshot.Core(3, 10.0, 800_000_000L, 28.0)),
+                7.13, new RCpuSnapshot.LoadAverage(0.59, 0.61, 0.56));
+        RMemorySnapshot memory = new RMemorySnapshot(
+                15L * gib, (long) (7.5 * gib), 4L * gib, 1L * gib);
+        RGpuSnapshot gpu = new RGpuSnapshot(
+                "NVIDIA", "GP107 [GeForce GTX 1050]", "0000:01:00.0", 0.0,
+                2L * gib, 159L * mib, 26.0, 20.0, 75.0, 139L, 405L,
+                18.0, 0.0, 0.0, 0L, 0L);
+        RDiskSnapshot.Filesystem rootFs = new RDiskSnapshot.Filesystem(
+                "/dev/nvme0n1p2", "/", "ext4", 233 * gib, 76 * gib, 157 * gib,
+                List.of("nvme0n1p2"), 0.0, 0.0, 0.0, null, null);
+        RDiskSnapshot.Filesystem mediaFs = new RDiskSnapshot.Filesystem(
+                "/dev/sda1", "/mnt/media_drive", "btrfs", 4608 * gib, 2662 * gib, 1946 * gib,
+                List.of("sda1"), 0.0, 0.0, 0.0, null, null);
+        RNetworkSnapshot network = new RNetworkSnapshot(0.0, 0.0, List.of());
+        RDashboardSnapshot snap = new RDashboardSnapshot(
+                Instant.now(), cpu, memory, List.of(gpu),
+                new RDiskSnapshot(List.of(), List.of(rootFs, mediaFs)),
+                List.of(), Map.of(), null, network);
+        List<TimeSeriesBuffer> coreHist = List.of(history(16), history(9), history(20), history(10));
+        List<RFilesystemSeries> fsSeries = List.of(
+                RFilesystemSeries.from(rootFs, history(0.0), history(0.0)),
+                RFilesystemSeries.from(mediaFs, history(0.0), history(0.0)));
+
+        for (TerminalSize size : List.of(
+                new TerminalSize(48, 15),
+                new TerminalSize(80, 24),
+                new TerminalSize(120, 20),
+                new TerminalSize(120, 35),
+                new TerminalSize(158, 38))) {
+            DefaultVirtualTerminal term = new DefaultVirtualTerminal(size);
+            try (Screen screen = new TerminalScreen(term)) {
+                screen.startScreen();
+                DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, snap,
+                        history(14), history(50), history(25),
+                        history(0.0), history(0.0), RGpuSeries.empty(), history(0.0),
+                        new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                        false, false, coreHist, 0, new int[]{-1, -1, -1, -1},
+                        fsSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                        false, false, 0);
+                screen.refresh();
+
+                String fullText = terminalText(term);
+                assertFalse(fullText.contains("159M/ 2.0G"),
+                        "VRAM total must not have leading space after '/' at " + size);
+                assertFalse(fullText.contains("VRAM") || fullText.contains("Avail ") || fullText.contains("Swap "),
+                        "Homepage RAM and GPU tiles must stay single-row without VRAM/Avail/Swap labels at " + size);
+                assertFalse(fullText.contains("ENC") || fullText.contains("KiB/s") || fullText.contains(" RX "),
+                        "Homepage GPU tile must stay clean without ENC/DEC or PCIe TX/RX at " + size);
+                if (size.getColumns() == 158 && size.getRows() == 38) {
+                    String gpuRow = findRowContaining(term, "GPU");
+                    assertTrue(gpuRow.contains("159M/2.0G"), "GPU title row must show inline VRAM at 158x38: " + gpuRow);
+                    assertFalse(fullText.contains("405MHz"), "Homepage GPU tile must omit VRAM frequency");
+                    assertFalse(fullText.contains("159M/2.0G ("), "Homepage GPU tile must omit VRAM percentage");
+                    String diskRow = findRowContaining(term, "Disk /");
+                    assertEquals(2, occurrences(diskRow, "Lat  0.0ms"),
+                            "Both disks including /mnt/media_drive must show Lat at 158x38: " + diskRow);
+                    assertTrue(diskRow.contains("1.9/4.5T"),
+                            "/mnt/media_drive must keep its storage badge at 158x38: " + diskRow);
+                }
+            }
+        }
+    }
+
+    private static String rowText(DefaultVirtualTerminal terminal, int row) {
+        StringBuilder sb = new StringBuilder();
+        int cols = terminal.getTerminalSize().getColumns();
+        for (int c = 0; c < cols; c++)
+            sb.append(terminal.getCharacter(c, row).getCharacter());
+        return sb.toString();
+    }
+
+    private static int findRowIndexContaining(DefaultVirtualTerminal terminal, String needle) {
+        int rows = terminal.getTerminalSize().getRows();
+        for (int r = 0; r < rows; r++) {
+            if (rowText(terminal, r).contains(needle))
+                return r;
+        }
+        return -1;
+    }
+
+    private static String findRowContaining(DefaultVirtualTerminal terminal, String needle) {
+        int idx = findRowIndexContaining(terminal, needle);
+        assertTrue(idx >= 0, "Expected row containing: " + needle);
+        return rowText(terminal, idx);
+    }
+
+    private static int firstOf(String text, String a, String b) {
+        int ia = text.indexOf(a);
+        int ib = text.indexOf(b);
+        if (ia < 0) return ib;
+        if (ib < 0) return ia;
+        return Math.min(ia, ib);
+    }
+
+    private static int lastOf(String text, String a, String b) {
+        return Math.max(text.lastIndexOf(a), text.lastIndexOf(b));
     }
 
     private static int occurrences(String text, String value) {

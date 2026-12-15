@@ -143,7 +143,8 @@ public final class Theme {
             Gradient memoryGradient,
             Gradient gpuGradient,
             Gradient ioGradient,
-            Gradient netRxGradient) { }
+            Gradient netRxGradient,
+            Gradient severityGradient) { }
 
     private static final Map<Preset, Palette> PALETTES = buildPalettes();
     private static final AtomicReference<Preset> ACTIVE =
@@ -193,7 +194,9 @@ public final class Theme {
                 new Gradient(new Rgb(0x8f, 0xc7, 0x83), new Rgb(0xd8, 0xc0, 0x70), new Rgb(0xe8, 0x8a, 0x60),
                         TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED),
                 new Gradient(new Rgb(0x6f, 0xc4, 0xb8), new Rgb(0xa8, 0xd0, 0x90), new Rgb(0xe0, 0xc0, 0x70),
-                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW));
+                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW),
+                new Gradient(new Rgb(0x8f, 0xc7, 0x83), new Rgb(0xe8, 0xa0, 0x5f), new Rgb(0xe8, 0x74, 0x74),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED));
     }
 
     private static Palette buildBotanicalThyme() {
@@ -232,7 +235,9 @@ public final class Theme {
                 new Gradient(new Rgb(0x7f, 0xcf, 0x98), new Rgb(0xb0, 0xdc, 0x94), new Rgb(0xf0, 0xc8, 0x70),
                         TextColor.ANSI.GREEN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW),
                 new Gradient(new Rgb(0x5f, 0xcf, 0xc6), new Rgb(0x90, 0xe0, 0xc0), new Rgb(0xf0, 0xc8, 0x78),
-                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW));
+                        TextColor.ANSI.CYAN, TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW),
+                new Gradient(new Rgb(0x7f, 0xd4, 0x98), new Rgb(0xf0, 0xb0, 0x70), new Rgb(0xf0, 0x84, 0x94),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED));
     }
 
     private static Palette buildQuietInstrument() {
@@ -269,7 +274,9 @@ public final class Theme {
                 thermal,
                 thermal,
                 thermal,
-                thermal);
+                thermal,
+                new Gradient(new Rgb(0x86, 0xa6, 0x86), new Rgb(0xcf, 0xa0, 0x65), new Rgb(0xcc, 0x6b, 0x6b),
+                        TextColor.ANSI.GREEN, TextColor.ANSI.YELLOW, TextColor.ANSI.RED));
     }
 
     // -------------------------------------------------------------------------
@@ -332,15 +339,26 @@ public final class Theme {
     /** Critical threshold for CPU / RAM / GPU utilisation (%). */
     public static final double CPU_RAM_GPU_CRIT = 95.0;
 
+    /** Low baseline for filesystem utilisation (%) below which the colour stays {@link #good()}. */
+    public static final double FS_LOW = 50.0;
     /** Warning threshold for filesystem utilisation (%). */
     public static final double FS_WARN = 85.0;
     /** Critical threshold for filesystem utilisation (%). */
     public static final double FS_CRIT = 95.0;
 
+    /** Cool baseline for temperature (°C) below which the colour stays {@link #good()}. */
+    public static final double TEMP_COOL = 40.0;
     /** Warning threshold for temperature (°C). */
     public static final double TEMP_WARN = 80.0;
     /** Critical threshold for temperature (°C). */
     public static final double TEMP_CRIT = 90.0;
+
+    /** Low baseline for disk latency (ms) below which the colour stays {@link #good()}. */
+    public static final double LATENCY_LOW = 1.0;
+    /** Warning threshold for disk latency (ms). */
+    public static final double LATENCY_WARN = 15.0;
+    /** Critical threshold for disk latency (ms). */
+    public static final double LATENCY_CRIT = 50.0;
 
     // -------------------------------------------------------------------------
     // Border characters (rounded set)
@@ -371,29 +389,76 @@ public final class Theme {
     }
 
     /**
-     * Returns the colour for a filesystem utilisation value.
+     * Returns a continuous severity colour for a filesystem space usage
+     * percentage, smoothly progressing from {@link #good()} at {@link #FS_LOW}
+     * through {@link #warm()} at {@link #FS_WARN} to {@link #critical()} at
+     * {@link #FS_CRIT}.
      *
-     * @param percent utilisation in [0, 100], or {@code null} if unavailable
-     * @return {@link #critical()}, {@link #warm()} or {@link #ink()}
+     * @param usedPercent used space percentage in [0, 100], or {@code null} if unavailable
+     * @return interpolated severity colour, or {@link #inkMuted()} if unavailable
      */
-    public static TextColor testFilesystemColor(Double percent) {
-        if (percent == null) return inkMuted();
-        if (percent >= FS_CRIT) return critical();
-        if (percent >= FS_WARN) return warm();
-        return good();
+    public static TextColor filesystemColor(Double usedPercent) {
+        if (usedPercent == null || !Double.isFinite(usedPercent)) return inkMuted();
+        return current().severityGradient().at(severityRatio(usedPercent, FS_LOW, FS_WARN, FS_CRIT));
+    }
+
+    static TextColor testFilesystemColor(
+            Double usedPercent, boolean truecolor, boolean indexed256, boolean noColor) {
+        if (usedPercent == null || !Double.isFinite(usedPercent)) return inkMuted();
+        return testGradientColor(current().severityGradient(),
+                severityRatio(usedPercent, FS_LOW, FS_WARN, FS_CRIT),
+                truecolor, indexed256, noColor);
     }
 
     /**
-     * Returns the colour for a temperature value.
+     * Returns a continuous severity colour for a temperature value, smoothly
+     * progressing from {@link #good()} at {@link #TEMP_COOL} through
+     * {@link #warm()} at {@link #TEMP_WARN} to {@link #critical()} at
+     * {@link #TEMP_CRIT}.
      *
      * @param celsius temperature in °C, or {@code null} if unavailable
-     * @return {@link #critical()}, {@link #warm()} or {@link #ink()}
+     * @return interpolated severity colour, or {@link #inkMuted()} if unavailable
      */
     public static TextColor temperatureColor(Double celsius) {
-        if (celsius == null) return inkMuted();
-        if (celsius >= TEMP_CRIT) return critical();
-        if (celsius >= TEMP_WARN) return warm();
-        return good();
+        if (celsius == null || !Double.isFinite(celsius)) return inkMuted();
+        return current().severityGradient().at(severityRatio(celsius, TEMP_COOL, TEMP_WARN, TEMP_CRIT));
+    }
+
+    /**
+     * Returns a continuous severity colour for a disk latency value, smoothly
+     * progressing from {@link #good()} at {@link #LATENCY_LOW} through
+     * {@link #warm()} at {@link #LATENCY_WARN} to {@link #critical()} at
+     * {@link #LATENCY_CRIT}.
+     *
+     * @param millis latency in milliseconds, or {@code null} if unavailable
+     * @return interpolated severity colour, or {@link #inkMuted()} if unavailable
+     */
+    public static TextColor latencyColor(Double millis) {
+        if (millis == null || !Double.isFinite(millis)) return inkMuted();
+        return current().severityGradient().at(severityRatio(millis, LATENCY_LOW, LATENCY_WARN, LATENCY_CRIT));
+    }
+
+    static TextColor testTemperatureColor(
+            Double celsius, boolean truecolor, boolean indexed256, boolean noColor) {
+        if (celsius == null || !Double.isFinite(celsius)) return inkMuted();
+        return testGradientColor(current().severityGradient(),
+                severityRatio(celsius, TEMP_COOL, TEMP_WARN, TEMP_CRIT),
+                truecolor, indexed256, noColor);
+    }
+
+    static TextColor testLatencyColor(
+            Double millis, boolean truecolor, boolean indexed256, boolean noColor) {
+        if (millis == null || !Double.isFinite(millis)) return inkMuted();
+        return testGradientColor(current().severityGradient(),
+                severityRatio(millis, LATENCY_LOW, LATENCY_WARN, LATENCY_CRIT),
+                truecolor, indexed256, noColor);
+    }
+
+    private static double severityRatio(double value, double low, double warn, double crit) {
+        if (!Double.isFinite(value) || value <= low) return 0.0;
+        if (value >= crit) return 1.0;
+        if (value <= warn) return 0.5 * (value - low) / (warn - low);
+        return 0.5 + 0.5 * (value - warn) / (crit - warn);
     }
 
     /**

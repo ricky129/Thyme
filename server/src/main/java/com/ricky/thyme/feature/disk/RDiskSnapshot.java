@@ -3,6 +3,7 @@ package com.ricky.thyme.feature.disk;
 import java.util.List;
 
 public record RDiskSnapshot(List<Device> devices, List<Filesystem> filesystems) {
+
     public RDiskSnapshot {
         devices = List.copyOf(devices);
         filesystems = List.copyOf(filesystems);
@@ -18,6 +19,7 @@ public record RDiskSnapshot(List<Device> devices, List<Filesystem> filesystems) 
             Double utilizationPercent,
             Double averageReadLatencyMillis,
             Double averageWriteLatencyMillis) {
+
         public Device {
             if (name == null || name.isBlank())
                 throw new IllegalArgumentException("disk device name is required");
@@ -47,6 +49,7 @@ public record RDiskSnapshot(List<Device> devices, List<Filesystem> filesystems) 
             Double utilizationPercent,
             Double averageReadLatencyMillis,
             Double averageWriteLatencyMillis) {
+
         public Filesystem(
                 String source, String mountPoint, String type,
                 long totalBytes, long availableBytes, long usedBytes) {

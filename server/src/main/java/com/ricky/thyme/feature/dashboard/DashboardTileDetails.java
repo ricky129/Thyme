@@ -59,21 +59,8 @@ final class DashboardTileDetails {
         Double usage = cpu == null ? null : cpu.totalUsagePercent();
         Double temp = cpu == null ? null : cpu.temperatureCelsius();
         String model = cpu == null ? "" : shortCpuModel(cpu.model());
-        int rightReserve = freqText == null ? 4 : freqText.length() + 5;
-        String statsPart = (usage != null ? percent(usage) : "")
-                + (usage != null && temp != null ? " · " : "")
-                + (temp != null ? temperature(temp) : "");
-        boolean includeModel = !model.isEmpty()
-                && width - 4 - rightReserve >= 9 + model.length() + 3 + statsPart.length();
-        if (includeModel) {
-            String titleVal = statsPart.isEmpty() ? model : model + " · " + statsPart;
-            drawSplitTitle(graphics, x, y, width, "CPU", titleVal, Theme.ink(),
-                    freqText, Theme.cpuSeries(), selected);
-        } else {
-            String valueText = percent(usage) + (temp != null ? " " + temperature(temp) : "");
-            drawSplitTitle(graphics, x, y, width, "CPU", valueText, Theme.utilizationColor(usage),
-                    freqText, Theme.cpuSeries(), selected);
-        }
+        drawMetricTitle(graphics, x, y, width, "CPU", model, usage, temp,
+                null, null, freqText, Theme.cpuSeries(), selected);
 
         if (pw < 2 || ih < 1)
             return;
@@ -132,8 +119,12 @@ final class DashboardTileDetails {
         int pw = iw - padX * 2;
 
         Double usedPct = mem == null ? null : ratio(mem.usedBytes(), mem.totalBytes());
-        String rightText = mem == null ? null
-                : formatGiBShort(mem.usedBytes()) + "/" + formatGiBShort(mem.totalBytes()) + " GiB";
+        String rightText = null;
+        if (mem != null) {
+            String totalStr = formatGiBShort(mem.totalBytes());
+            int gibW = Math.max(4, totalStr.length());
+            rightText = formatGiBPadded(mem.usedBytes(), gibW) + "/" + totalStr + " GiB";
+        }
         drawSplitTitle(graphics, x, y, width, "RAM", percent(usedPct), Theme.utilizationColor(usedPct),
                 rightText, Theme.memorySeries(), selected);
 
@@ -146,32 +137,13 @@ final class DashboardTileDetails {
         }
 
         double[] memSamples = memoryHistory.samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
-        double[] swapSamples = swapHistory == null
-                ? new double[0] : swapHistory.samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
-
-        int detailRows = 0;
-        if (mem != null && ih >= 3) {
-            drawRamSingleDetailRow(graphics, px, iy, pw, mem);
-            detailRows = ih >= 6 ? 2 : 1; // 1 detail row + 1 blank breathing row when space allows
-        }
-
-        int chartY = iy + detailRows;
-        int chartH = ih - detailRows;
-        if (chartH < 1)
-            return;
-        if (!hasFiniteSample(memSamples) && !hasFiniteSample(swapSamples)) {
-            drawCenteredMuted(graphics, px, chartY + chartH / 2, pw,
+        if (!hasFiniteSample(memSamples)) {
+            drawCenteredMuted(graphics, px, iy + ih / 2, pw,
                     pw >= 20 ? "waiting for samples" : "waiting");
             return;
         }
-        if (hasPositiveFiniteSample(swapSamples)) {
-            LineChart.drawCompactMirrored(graphics, ix, chartY, iw, chartH, "%",
-                    new LineChart.Series("used", memSamples, Theme.memorySeries(), false, Theme.memoryGradient()),
-                    new LineChart.Series("swap", swapSamples, Theme.swapSeries(), false),
-                    100.0, timeLabels, Theme.BRAILLE);
-        } else
-            LineChart.drawCompact(graphics, ix, chartY, iw, chartH, "%", memSamples,
-                    100.0, Theme.memorySeries(), Theme.memoryGradient(), timeLabels, Theme.BRAILLE);
+        LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", memSamples,
+                100.0, Theme.memorySeries(), null, timeLabels, Theme.BRAILLE);
     }
 
     static void drawGpuTile(
@@ -200,22 +172,18 @@ final class DashboardTileDetails {
         int pw = iw - padX * 2;
 
         String clockText = gpu != null && gpu.graphicsClockMhz() != null
-                ? gpu.graphicsClockMhz() + " MHz" : null;
-        if (gpu != null && iw >= 34 && !gpu.name().isBlank()) {
-            StringBuilder titleVal = new StringBuilder(shortGpuName(gpu.name()));
-            if (gpu.utilizationPercent() != null)
-                titleVal.append(" · ").append(percent(gpu.utilizationPercent()));
-            if (gpu.temperatureCelsius() != null)
-                titleVal.append(" · ").append(temperature(gpu.temperatureCelsius()));
-            drawSplitTitle(graphics, x, y, width, "GPU", titleVal.toString(), Theme.ink(),
-                    clockText, Theme.gpuSeries(), selected);
-        } else {
-            Double util = gpu == null ? null : gpu.utilizationPercent();
-            Double temp = gpu == null ? null : gpu.temperatureCelsius();
-            String val = percent(util) + (temp != null ? " " + temperature(temp) : "");
-            drawSplitTitle(graphics, x, y, width, "GPU", val, Theme.utilizationColor(util),
-                    clockText, Theme.gpuSeries(), selected);
-        }
+                ? formatMhz(gpu.graphicsClockMhz()) : null;
+        String model = gpu != null && iw >= 34 && !gpu.name().isBlank() ? shortGpuName(gpu.name()) : "";
+        Double util = gpu == null ? null : gpu.utilizationPercent();
+        Double temp = gpu == null ? null : gpu.temperatureCelsius();
+        String vramText = gpu != null && (gpu.memoryUsedBytes() != null || gpu.memoryTotalBytes() != null)
+                ? formatVramPairNoPercent(gpu) : null;
+        Double vramPct = gpu != null && gpu.memoryUsedBytes() != null && gpu.memoryTotalBytes() != null
+                && gpu.memoryTotalBytes() > 0
+                ? ratio(gpu.memoryUsedBytes(), gpu.memoryTotalBytes()) : null;
+        drawMetricTitle(graphics, x, y, width, "GPU", model, util, temp,
+                vramText, Theme.filesystemColor(vramPct),
+                clockText, Theme.gpuSeries(), selected);
 
         if (iw < 2 || ih < 1)
             return;
@@ -232,21 +200,12 @@ final class DashboardTileDetails {
 
         RGpuSeries series = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
         double[] samples = series.utilization().samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
-        int usedRows = 0;
-        if (gpu != null && ih >= 3)
-            usedRows = drawGpuTileDetails(graphics, px, iy, pw, ih, gpu, series);
-
-        int gap = usedRows > 0 && ih - usedRows >= 5 ? 1 : 0;
-        int chartY = iy + usedRows + gap;
-        int chartH = ih - usedRows - gap;
-        if (chartH < 1)
-            return;
         if (!hasFiniteSample(samples)) {
-            drawCenteredMuted(graphics, px, chartY + chartH / 2, pw,
+            drawCenteredMuted(graphics, px, iy + ih / 2, pw,
                     pw >= 20 ? "waiting for samples" : "waiting");
             return;
         }
-        LineChart.drawCompact(graphics, ix, chartY, iw, chartH, "%", samples,
+        LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", samples,
                 100.0, Theme.gpuSeries(), Theme.gpuGradient(), timeLabels, Theme.BRAILLE);
     }
 
@@ -277,8 +236,19 @@ final class DashboardTileDetails {
         String label = "Disk " + card.mountPoint();
         Double readMib = fs == null ? null : toMib(fs.readBytesPerSecond());
         Double writeMib = fs == null ? null : toMib(fs.writeBytesPerSecond());
+        Double latencyMs = null;
+        if (readMib != null || writeMib != null) {
+            double readLat = readMib != null && fs.averageReadLatencyMillis() != null
+                    ? fs.averageReadLatencyMillis() : 0.0;
+            double writeLat = writeMib != null && fs.averageWriteLatencyMillis() != null
+                    ? fs.averageWriteLatencyMillis() : 0.0;
+            latencyMs = Math.max(readLat, writeLat);
+        }
+        Double usedPercent = fs != null && fs.totalBytes() > 0
+                ? ratio(fs.usedBytes(), fs.totalBytes()) : null;
         String storageBadge = formatStorageBadge(fs);
-        drawFilesystemTitle(graphics, x, y, width, label, readMib, writeMib, storageBadge, selected);
+        drawFilesystemTitle(graphics, x, y, width, label, readMib, writeMib,
+                latencyMs, storageBadge, usedPercent, selected);
 
         if (iw < 2 || ih < 1)
             return;
@@ -299,19 +269,9 @@ final class DashboardTileDetails {
             return;
         }
 
-        int detailRows = 0;
-        if (fs != null && ih >= 4) {
-            drawFilesystemStatsRow(graphics, px, iy, pw, fs, range);
-            detailRows = ih >= 10 ? 2 : 1;
-        }
-
-        int chartY = iy + detailRows;
-        int chartH = ih - detailRows;
-        if (chartH < 1)
-            return;
-        int capacity = LineChart.compactSampleCapacity(iw, chartH, "MB/s", Theme.BRAILLE);
+        int capacity = LineChart.compactSampleCapacity(iw, ih, "MB/s", Theme.BRAILLE);
         double maxValue = DashboardOverviewRenderer.diskScaleOver(readSamples, writeSamples, capacity);
-        LineChart.drawCompactMirrored(graphics, ix, chartY, iw, chartH, "MB/s",
+        LineChart.drawCompactMirrored(graphics, ix, iy, iw, ih, "MB/s",
                 new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
                 new LineChart.Series("write", writeSamples, Theme.swapSeries(), false),
                 maxValue, timeLabels, Theme.BRAILLE);
@@ -319,44 +279,86 @@ final class DashboardTileDetails {
 
     private static void drawFilesystemTitle(
             TextGraphics g, int x, int y, int width,
-            String label, Double readMib, Double writeMib, String rightBadge, boolean selected) {
+            String label, Double readMib, Double writeMib,
+            Double latencyMs, String rightBadge, Double usedPercent, boolean selected) {
         int budget = width - 4;
         if (budget <= 0)
             return;
         TextColor labelColor = selected ? Theme.accent() : Theme.inkSecondary();
         TextColor arrowColor = selected ? Theme.accent() : Theme.inkMuted();
+        TextColor badgeColor = Theme.filesystemColor(usedPercent);
+        boolean badgeBold = usedPercent != null && usedPercent >= Theme.FS_WARN;
         String prefix = selected ? " ▸ " : " ";
         String arrow = " › ";
         int maxCol = x + width - 2;
 
         if (readMib == null && writeMib == null) {
             drawSplitTitle(g, x, y, width, label, "n/a", Theme.inkMuted(),
-                    rightBadge, Theme.inkSecondary(), selected);
+                    rightBadge, badgeColor, selected);
             return;
         }
 
-        String readFull = "R " + formatMibRate(readMib);
-        String writeFull = "W " + formatMibRate(writeMib);
+        String readFull = "▲" + formatMibRate(readMib);
+        String writeFull = "▼" + formatMibRate(writeMib);
+        String latText = formatLatencyMs(latencyMs);
+        int latBlockLen = latText != null ? 7 + latText.length() : 0;
         TextColor readColor = readMib == null ? Theme.inkMuted() : Theme.ioSeries();
         TextColor writeColor = writeMib == null ? Theme.inkMuted() : Theme.swapSeries();
 
-        int fullLeftLen = prefix.length() + label.length() + 3 + readFull.length() + 3 + writeFull.length();
         String rightBlock = rightBadge != null ? " " + rightBadge + arrow : null;
-        if (rightBlock != null && fullLeftLen + 1 + rightBlock.length() <= budget) {
-            int col = x + 2;
-            col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
-            col = putSegment(g, col, y, maxCol, label, labelColor, true);
-            col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, maxCol, readFull, readColor, true);
-            col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
-            putSegment(g, col, y, maxCol, writeFull, writeColor, true);
-            int rx = maxCol - rightBlock.length();
-            String badge = " " + rightBadge;
-            Theme.put(g, rx, y, badge.length(), badge, Theme.inkSecondary(), false);
-            Theme.put(g, rx + badge.length(), y, arrow.length(), arrow, arrowColor, selected);
-            return;
+        if (rightBlock != null) {
+            String rwSep = " · ";
+            int fixedWithBadge = prefix.length() + 3 + readFull.length() + 3 + writeFull.length()
+                    + rightBlock.length();
+            int compactFixedWithBadge = prefix.length() + 3 + readFull.length() + 1 + writeFull.length()
+                    + rightBlock.length();
+            String chosenLabel = null;
+            boolean showLat = false;
+            // Pass 1: prioritize showing Lat, shortening label and/or R/W separator if needed
+            if (latText != null) {
+                chosenLabel = fitDiskLabel(label, budget - fixedWithBadge - latBlockLen);
+                if (chosenLabel == null) {
+                    chosenLabel = fitDiskLabel(label, budget - compactFixedWithBadge - latBlockLen);
+                    if (chosenLabel != null)
+                        rwSep = " ";
+                }
+                showLat = chosenLabel != null;
+            }
+            // Pass 2: fallback without Lat only when Lat cannot fit at all
+            if (chosenLabel == null) {
+                rwSep = " · ";
+                chosenLabel = fitDiskLabel(label, budget - fixedWithBadge);
+                if (chosenLabel == null || !chosenLabel.equals(label)) {
+                    String compactLabel = fitDiskLabel(label, budget - compactFixedWithBadge);
+                    if (compactLabel != null && (chosenLabel == null || compactLabel.length() > chosenLabel.length())) {
+                        chosenLabel = compactLabel;
+                        rwSep = " ";
+                    }
+                }
+            }
+            if (chosenLabel != null) {
+                int col = x + 2;
+                col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
+                col = putSegment(g, col, y, maxCol, chosenLabel, labelColor, true);
+                col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
+                col = putSegment(g, col, y, maxCol, readFull, readColor, true);
+                col = putSegment(g, col, y, maxCol, rwSep, Theme.inkMuted(), false);
+                col = putSegment(g, col, y, maxCol, writeFull, writeColor, true);
+                if (showLat) {
+                    col = putSegment(g, col, y, maxCol, " · Lat ", Theme.inkMuted(), false);
+                    putSegment(g, col, y, maxCol, latText,
+                            Theme.latencyColor(latencyMs), latencyMs >= Theme.LATENCY_WARN);
+                }
+                int rx = maxCol - rightBlock.length();
+                String badge = " " + rightBadge;
+                Theme.put(g, rx, y, badge.length(), badge, badgeColor, badgeBold);
+                Theme.put(g, rx + badge.length(), y, arrow.length(), arrow, arrowColor, selected);
+                return;
+            }
         }
+        int fullLeftLen = prefix.length() + label.length() + 3 + readFull.length() + 3 + writeFull.length();
         if (fullLeftLen + arrow.length() <= budget) {
+            boolean showLat = latText != null && fullLeftLen + latBlockLen + arrow.length() <= budget;
             int col = x + 2;
             col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
             col = putSegment(g, col, y, maxCol, label, labelColor, true);
@@ -364,6 +366,11 @@ final class DashboardTileDetails {
             col = putSegment(g, col, y, maxCol, readFull, readColor, true);
             col = putSegment(g, col, y, maxCol, " · ", Theme.inkMuted(), false);
             col = putSegment(g, col, y, maxCol, writeFull, writeColor, true);
+            if (showLat) {
+                col = putSegment(g, col, y, maxCol, " · Lat ", Theme.inkMuted(), false);
+                col = putSegment(g, col, y, maxCol, latText,
+                        Theme.latencyColor(latencyMs), latencyMs >= Theme.LATENCY_WARN);
+            }
             putSegment(g, col, y, maxCol, arrow, arrowColor, selected);
             return;
         }
@@ -380,13 +387,14 @@ final class DashboardTileDetails {
             putSegment(g, col, y, maxCol, tierArrow, arrowColor, selected);
             return;
         }
-        String readCompact = "R" + formatMibRateCompact(readMib);
-        String writeCompact = "W" + formatMibRateCompact(writeMib);
-        int compactLen = prefix.length() + label.length() + 1 + readCompact.length() + 1 + writeCompact.length();
-        if (compactLen + arrow.length() <= budget) {
+        String readCompact = "▲" + formatMibRateCompact(readMib);
+        String writeCompact = "▼" + formatMibRateCompact(writeMib);
+        int compactFixed = prefix.length() + 1 + readCompact.length() + 1 + writeCompact.length() + arrow.length();
+        String compactLabel = fitDiskLabel(label, budget - compactFixed);
+        if (compactLabel != null) {
             int col = x + 2;
             col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
-            col = putSegment(g, col, y, maxCol, label, labelColor, true);
+            col = putSegment(g, col, y, maxCol, compactLabel, labelColor, true);
             col = putSegment(g, col, y, maxCol, " ", Theme.inkMuted(), false);
             col = putSegment(g, col, y, maxCol, readCompact, readColor, true);
             col = putSegment(g, col, y, maxCol, " ", Theme.inkMuted(), false);
@@ -394,127 +402,88 @@ final class DashboardTileDetails {
             putSegment(g, col, y, maxCol, arrow, arrowColor, selected);
             return;
         }
-        String fallback = prefix + label + " " + readCompact + " " + writeCompact + arrow;
-        Theme.put(g, x + 2, y, budget, Theme.clipToWidth(fallback, budget), labelColor, true);
+        String fallbackLabel = Theme.clipToWidth(label, Math.max(0, budget - prefix.length() - arrow.length()));
+        int col = x + 2;
+        col = putSegment(g, col, y, maxCol, prefix, labelColor, true);
+        col = putSegment(g, col, y, maxCol, fallbackLabel, labelColor, true);
+        putSegment(g, col, y, maxCol, arrow, arrowColor, selected);
     }
 
-    private static void drawFilesystemStatsRow(
-            TextGraphics g, int x, int y, int w, RFilesystemSeries fs, TimeSeriesBuffer.Range range) {
-        double readAvg = fs.readHistory().average(range);
-        double readPeak = fs.readHistory().peak(range);
-        double writeAvg = fs.writeHistory().average(range);
-        double writePeak = fs.writeHistory().peak(range);
-        String readLat = formatLatencyMs(fs.averageReadLatencyMillis());
-        String writeLat = formatLatencyMs(fs.averageWriteLatencyMillis());
-        Double active = fs.utilizationPercent();
-        int col = x;
-        int limit = x + w;
-
-        if (w >= 60) {
-            col = putSegment(g, col, y, limit, "▲ R ", Theme.ioSeries(), true);
-            col = putSegment(g, col, y, limit, "avg ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRate(readAvg),
-                    Double.isFinite(readAvg) ? Theme.ink() : Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, " pk ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRate(readPeak),
-                    Double.isFinite(readPeak) ? Theme.ink() : Theme.inkMuted(), false);
-            if (readLat != null && w >= 70)
-                col = putSegment(g, col, y, limit, " (" + readLat + ")", Theme.inkSecondary(), false);
-            col = putSegment(g, col, y, limit, " │ ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, "▼ W ", Theme.swapSeries(), true);
-            col = putSegment(g, col, y, limit, "avg ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRate(writeAvg),
-                    Double.isFinite(writeAvg) ? Theme.ink() : Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, " pk ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRate(writePeak),
-                    Double.isFinite(writePeak) ? Theme.ink() : Theme.inkMuted(), false);
-            if (writeLat != null && w >= 70)
-                col = putSegment(g, col, y, limit, " (" + writeLat + ")", Theme.inkSecondary(), false);
-            if (active != null && limit - col >= 11) {
-                col = putSegment(g, col, y, limit, " │ Act ", Theme.inkMuted(), false);
-                putSegment(g, col, y, limit, percent(active), Theme.utilizationColor(active), true);
-            }
-            return;
+    private static String fitDiskLabel(String label, int maxLen) {
+        if (maxLen <= 0)
+            return null;
+        if (label.length() <= maxLen)
+            return label;
+        String stripped = label.startsWith("Disk ") ? label.substring(5) : label;
+        if (stripped.length() <= maxLen)
+            return stripped;
+        int slash = stripped.lastIndexOf('/');
+        if (slash > 0 && slash < stripped.length() - 1) {
+            String leaf = stripped.substring(slash + 1);
+            String ellipsized = "…/" + leaf;
+            if (ellipsized.length() <= maxLen)
+                return ellipsized;
+            if (leaf.length() <= maxLen)
+                return leaf;
         }
-        if (w >= 33) {
-            col = putSegment(g, col, y, limit, "▲ R ", Theme.ioSeries(), true);
-            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRate(readPeak),
-                    Double.isFinite(readPeak) ? Theme.ink() : Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, "▼ W ", Theme.swapSeries(), true);
-            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRate(writePeak),
-                    Double.isFinite(writePeak) ? Theme.ink() : Theme.inkMuted(), false);
-            if (active != null) {
-                String actPct = percent(active);
-                if (limit - col >= 7 + actPct.length()) {
-                    col = putSegment(g, col, y, limit, " · Act ", Theme.inkMuted(), false);
-                    putSegment(g, col, y, limit, actPct, Theme.utilizationColor(active), true);
-                } else if (limit - col >= 3 + actPct.length()) {
-                    col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
-                    putSegment(g, col, y, limit, actPct, Theme.utilizationColor(active), true);
-                }
-            }
-            return;
-        }
-        if (w >= 20) {
-            col = putSegment(g, col, y, limit, "▲R ", Theme.ioSeries(), true);
-            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, formatMibRateCompact(readPeak),
-                    Double.isFinite(readPeak) ? Theme.ink() : Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit, "▼W ", Theme.swapSeries(), true);
-            col = putSegment(g, col, y, limit, "pk ", Theme.inkMuted(), false);
-            putSegment(g, col, y, limit, formatMibRateCompact(writePeak),
-                    Double.isFinite(writePeak) ? Theme.ink() : Theme.inkMuted(), false);
-            return;
-        }
-        col = putSegment(g, col, y, limit, "▲R", Theme.ioSeries(), true);
-        col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
-        putSegment(g, col, y, limit, "▼W", Theme.swapSeries(), true);
+        return null;
     }
 
     private static Double toMib(Double bytesPerSecond) {
         return bytesPerSecond == null ? null : bytesPerSecond / BYTES_PER_MIB;
     }
 
-    private static String formatMibRate(Double mebibytesPerSecond) {
-        if (mebibytesPerSecond == null || !Double.isFinite(mebibytesPerSecond))
+    static String formatScaledRate(Double value, String baseUnit, String kiloUnit) {
+        if (value == null || !Double.isFinite(value))
             return "n/a";
-        if (mebibytesPerSecond >= 1000.0) {
-            double gbs = mebibytesPerSecond / 1000.0;
-            return gbs >= 100.0
-                    ? String.format(Locale.US, "%.0f GB/s", gbs)
-                    : String.format(Locale.US, "%.1f GB/s", gbs);
+        if (value >= 999.5) {
+            double scaled = value / 1000.0;
+            return scaled >= 99.95
+                    ? String.format(Locale.US, "%4.0f %s", scaled, kiloUnit)
+                    : String.format(Locale.US, "%4.1f %s", scaled, kiloUnit);
         }
-        return mebibytesPerSecond >= 100.0
-                ? String.format(Locale.US, "%.0f MB/s", mebibytesPerSecond)
-                : String.format(Locale.US, "%.1f MB/s", mebibytesPerSecond);
+        return value >= 99.95
+                ? String.format(Locale.US, "%4.0f %s", value, baseUnit)
+                : String.format(Locale.US, "%4.1f %s", value, baseUnit);
+    }
+
+    private static String formatMibRate(Double mebibytesPerSecond) {
+        return formatScaledRate(mebibytesPerSecond, "MB/s", "GB/s");
     }
 
     private static String formatMibRateCompact(Double mebibytesPerSecond) {
         if (mebibytesPerSecond == null || !Double.isFinite(mebibytesPerSecond))
             return "n/a";
-        if (mebibytesPerSecond >= 1000.0)
-            return String.format(Locale.US, "%.1fG", mebibytesPerSecond / 1000.0);
-        return mebibytesPerSecond >= 100.0
-                ? String.format(Locale.US, "%.0fM", mebibytesPerSecond)
-                : String.format(Locale.US, "%.1fM", mebibytesPerSecond);
+        if (mebibytesPerSecond >= 999.5) {
+            double gbs = mebibytesPerSecond / 1000.0;
+            return gbs >= 99.95
+                    ? String.format(Locale.US, "%4.0fG", gbs)
+                    : String.format(Locale.US, "%4.1fG", gbs);
+        }
+        return mebibytesPerSecond >= 99.95
+                ? String.format(Locale.US, "%4.0fM", mebibytesPerSecond)
+                : String.format(Locale.US, "%4.1fM", mebibytesPerSecond);
     }
 
     private static String formatLatencyMs(Double millis) {
         if (millis == null || !Double.isFinite(millis))
             return null;
-        return millis >= 10.0
-                ? String.format(Locale.US, "%.0fms", millis)
-                : String.format(Locale.US, "%.1fms", millis);
+        return millis >= 99.95
+                ? String.format(Locale.US, "%4.0fms", millis)
+                : String.format(Locale.US, "%4.1fms", millis);
     }
 
     private static String formatStorageBadge(RFilesystemSeries fs) {
         if (fs == null || fs.totalBytes() <= 0)
             return null;
         double totalGib = fs.totalBytes() / BYTES_PER_GIB;
+        if (totalGib >= 1024.0) {
+            double totalTib = totalGib / 1024.0;
+            double usedTib = fs.usedBytes() / (BYTES_PER_GIB * 1024.0);
+            return totalTib >= 100.0
+                    ? String.format(Locale.US, "%.0f/%.0fT", usedTib, totalTib)
+                    : String.format(Locale.US, "%.1f/%.1fT", usedTib, totalTib);
+        }
         if (totalGib >= 100.0) {
             return String.format(Locale.US, "%.0f/%.0fG",
                     fs.usedBytes() / BYTES_PER_GIB, totalGib);
@@ -689,8 +658,7 @@ final class DashboardTileDetails {
             int lim = ix + iw;
             col = putSegment(g, col, iy + 3, lim, "Temp ", Theme.inkMuted(), false);
             Double temp = gpu.temperatureCelsius();
-            TextColor tempColor = temp != null && temp >= Theme.TEMP_WARN
-                    ? Theme.temperatureColor(temp) : Theme.inkSecondary();
+            TextColor tempColor = Theme.temperatureColor(temp);
             col = putSegment(g, col, iy + 3, lim, temperature(temp), tempColor, temp != null && temp >= Theme.TEMP_WARN);
             col = putSegment(g, col, iy + 3, lim, "   Power ", Theme.inkMuted(), false);
             putSegment(g, col, iy + 3, lim, formatPowerPair(gpu.powerWatts(), gpu.powerLimitWatts()),
@@ -756,23 +724,38 @@ final class DashboardTileDetails {
     private static void drawLoadAverageRow(
             TextGraphics g, int x, int y, int w, Double powerWatts,
             RCpuSnapshot.LoadAverage load, int hiddenCores) {
-        String label = "Load avg: ";
-        String values = formatLoadAverage(load);
-        if (hiddenCores > 0) {
-            String extra = " (+" + hiddenCores + ")";
-            if (label.length() + values.length() + extra.length() <= w)
-                values = values + extra;
+        String fullValues = formatLoadAverage(load);
+        String extra = hiddenCores > 0 ? " (+" + hiddenCores + ")" : "";
+        String label = null;
+        String values = null;
+        if ("Load avg: ".length() + fullValues.length() + extra.length() <= w) {
+            label = "Load avg: ";
+            values = fullValues + extra;
+        } else if ("Load avg: ".length() + fullValues.length() <= w) {
+            label = "Load avg: ";
+            values = fullValues;
+        } else if ("Load ".length() + fullValues.length() <= w) {
+            label = "Load ";
+            values = fullValues;
+        } else if (load != null) {
+            String oneMin = formatLoadPart(load.oneMinute());
+            if ("Load ".length() + oneMin.length() <= w) {
+                label = "Load ";
+                values = oneMin;
+            }
         }
-        int totalLen = label.length() + values.length();
+        int totalLen = label != null ? label.length() + values.length() : 0;
         if (powerWatts != null) {
             String pwr = formatWatts(powerWatts);
-            if (pwr.length() + 2 + totalLen <= w)
+            if ((totalLen == 0 && pwr.length() <= w) || (totalLen > 0 && pwr.length() + 2 + totalLen <= w))
                 Theme.put(g, x, y, pwr.length(), pwr, Theme.inkSecondary());
         }
-        int drawX = totalLen <= w ? x + w - totalLen : x;
-        int lim = x + w;
-        int col = putSegment(g, drawX, y, lim, label, Theme.inkMuted(), false);
-        putSegment(g, col, y, lim, values, Theme.inkSecondary(), false);
+        if (label != null) {
+            int drawX = x + w - totalLen;
+            int lim = x + w;
+            int col = putSegment(g, drawX, y, lim, label, Theme.inkMuted(), false);
+            putSegment(g, col, y, lim, values, Theme.inkSecondary(), false);
+        }
     }
 
     private static void drawTinyPerCoreRows(
@@ -807,7 +790,7 @@ final class DashboardTileDetails {
         int visibleGridRows = Math.min(maxRows, h / cellH);
         int shown = 0;
 
-        int sepWidth = cols > 1 && w >= cols * 16 + (cols - 1) * 3 ? 3 : 1;
+        int sepWidth = cols > 1 && w >= cols * 17 + (cols - 1) * 3 ? 3 : 1;
         int totalSep = (cols - 1) * sepWidth;
         int baseColW = Math.max(4, (w - totalSep) / cols);
 
@@ -847,18 +830,21 @@ final class DashboardTileDetails {
         Double celsius = core.temperatureCelsius();
         String tmp = celsius != null ? temperature(celsius) : null;
         Theme.put(g, x, y, id.length(), id, Theme.cpuSeries(), true);
-        int rightW = pct.length() + (tmp != null ? 1 + tmp.length() : 0);
-        int rx = Math.max(x + id.length() + 1, x + w - rightW);
+        boolean showPct = id.length() + 1 + pct.length() <= w;
+        boolean showTmp = showPct && tmp != null && id.length() + 1 + pct.length() + 1 + tmp.length() <= w;
+        int rightW = (showPct ? pct.length() : 0) + (showTmp ? 1 + tmp.length() : 0);
+        int rx = x + w - rightW;
         int freqBudget = rx - (x + id.length() + 1) - 1;
         String freq = fitFrequencyHz(core.frequencyHz(), freqBudget);
         if (freq != null)
             Theme.put(g, x + id.length() + 1, y, freq.length(), freq, Theme.inkSecondary(), false);
-        if (rx < x + w) {
-            Theme.put(g, rx, y, Math.min(pct.length(), x + w - rx), pct,
+        if (showPct) {
+            Theme.put(g, rx, y, pct.length(), pct,
                     Theme.utilizationColor(core.usagePercent()), true);
-            if (tmp != null && rx + pct.length() + 1 < x + w) {
+            if (showTmp) {
                 TextColor tempColor = Theme.temperatureColor(celsius);
-                Theme.put(g, rx + pct.length() + 1, y, x + w - (rx + pct.length() + 1), tmp, tempColor);
+                Theme.put(g, rx + pct.length() + 1, y, tmp.length(), tmp,
+                        tempColor, celsius >= Theme.TEMP_WARN);
             }
         }
         int graphH = h - 1;
@@ -876,8 +862,11 @@ final class DashboardTileDetails {
         String id = "C" + core.index();
         String pct = percent(core.usagePercent());
         Double celsius = core.temperatureCelsius();
-        String tmp = celsius != null && w >= 17 ? temperature(celsius) : null;
-        int tailLen = pct.length() + (tmp != null ? 1 + tmp.length() : 0);
+        boolean showPct = id.length() + 1 + pct.length() <= w;
+        String tmp = showPct && celsius != null && w >= 17
+                && id.length() + 1 + pct.length() + 1 + temperature(celsius).length() <= w
+                ? temperature(celsius) : null;
+        int tailLen = (showPct ? pct.length() : 0) + (tmp != null ? 1 + tmp.length() : 0);
         int baseSparkW = w - id.length() - 1 - tailLen - 1;
         String freq = null;
         String fullFreq = formatFrequencyHz(core.frequencyHz());
@@ -897,13 +886,14 @@ final class DashboardTileDetails {
         int sparkW = Math.max(0, x + w - tailLen - 1 - sparkX);
         if (sparkW >= 2)
             Sparkline.draw(g, sparkX, y, sparkW, samples, Theme.cpuGradient(), Theme.BRAILLE);
-        int rx = Math.max(sparkX, x + w - tailLen);
-        if (rx < x + w) {
-            Theme.put(g, rx, y, Math.min(pct.length(), x + w - rx), pct,
+        if (showPct) {
+            int rx = x + w - tailLen;
+            Theme.put(g, rx, y, pct.length(), pct,
                     Theme.utilizationColor(core.usagePercent()), true);
-            if (tmp != null && rx + pct.length() + 1 < x + w) {
+            if (tmp != null) {
                 TextColor tempColor = Theme.temperatureColor(celsius);
-                Theme.put(g, rx + pct.length() + 1, y, x + w - (rx + pct.length() + 1), tmp, tempColor);
+                Theme.put(g, rx + pct.length() + 1, y, tmp.length(), tmp,
+                        tempColor, celsius >= Theme.TEMP_WARN);
             }
         }
     }
@@ -917,93 +907,6 @@ final class DashboardTileDetails {
         if (core.usagePercent() != null)
             return new double[]{core.usagePercent(), core.usagePercent()};
         return new double[0];
-    }
-
-    // -------------------------------------------------------------------------
-    // RAM tile helpers (bar-free single clean row)
-    // -------------------------------------------------------------------------
-
-    private static void drawRamSingleDetailRow(TextGraphics g, int x, int y, int w, RMemorySnapshot mem) {
-        double usedPct = ratio(mem.usedBytes(), mem.totalBytes());
-        double availPct = ratio(mem.availableBytes(), mem.totalBytes());
-        String swapText = formatSwapSummary(mem);
-        int col = x;
-        int limit = x + w;
-        if (w >= 60) {
-            col = putSegment(g, col, y, limit, "Used ", Theme.inkMuted(), false);
-            col = putSegment(g, col, y, limit,
-                    formatGiBShort(mem.usedBytes()) + "G (" + percent(usedPct) + ")",
-                    Theme.memorySeries(), true);
-            col = putSegment(g, col, y, limit, " · Avail ", Theme.inkMuted(), false);
-        } else
-            col = putSegment(g, col, y, limit, "Avail ", Theme.inkMuted(), false);
-        col = putSegment(g, col, y, limit,
-                formatGiBShort(mem.availableBytes()) + "G (" + percent(availPct) + ")",
-                Theme.good(), true);
-        col = putSegment(g, col, y, limit, " · ", Theme.inkMuted(), false);
-        putSegment(g, col, y, limit, swapText,
-                mem.swapTotalBytes() > 0 ? Theme.swapSeries() : Theme.inkMuted(), mem.swapTotalBytes() > 0);
-    }
-
-    // -------------------------------------------------------------------------
-    // GPU tile helpers (btop ENC/DEC bar+graph + padded VRAM/PCIe details)
-    // -------------------------------------------------------------------------
-
-    private static int drawGpuTileDetails(
-            TextGraphics g, int x, int y, int w, int ih, RGpuSnapshot gpu, RGpuSeries series) {
-        int sepW = w >= 34 ? 3 : 1;
-        int halfW = (w - sepW) / 2;
-        int rightX = x + halfW + sepW;
-        int rightW = w - halfW - sepW;
-
-        // Row 0: btop-style ENC & DEC graphs side by side
-        drawEncDecGauge(g, x, y, halfW, "ENC", gpu.encoderUtilizationPercent(),
-                series.encoder().samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES));
-        Theme.put(g, x + halfW + sepW / 2, y, 1, String.valueOf(Theme.V), Theme.hairline());
-        drawEncDecGauge(g, rightX, y, rightW, "DEC", gpu.decoderUtilizationPercent(),
-                series.decoder().samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES));
-
-        int usedRows = 1;
-        int limit = x + w;
-        if (ih >= 5) {
-            int col1 = x;
-            Double memUtil = gpu.memoryUtilizationPercent();
-            TextColor utilColor = memUtil != null && memUtil >= Theme.CPU_RAM_GPU_WARN
-                    ? Theme.utilizationColor(memUtil) : Theme.gpuSeries();
-            col1 = putSegment(g, col1, y + 1, limit, "VRAM ", Theme.inkMuted(), false);
-            col1 = putSegment(g, col1, y + 1, limit, formatMhzCompact(gpu.memoryClockMhz()) + " ",
-                    Theme.gpuSeries(), true);
-            col1 = putSegment(g, col1, y + 1, limit, formatVramPairCompact(gpu), Theme.ink(), false);
-            col1 = putSegment(g, col1, y + 1, limit, " U:", Theme.inkMuted(), false);
-            col1 = putSegment(g, col1, y + 1, limit, percent(memUtil),
-                    utilColor, true);
-            Long tx = gpu.pcieTxBytesPerSecond();
-            Long rx = gpu.pcieRxBytesPerSecond();
-            boolean txActive = tx != null && tx > 0L;
-            boolean rxActive = rx != null && rx > 0L;
-            if (w >= 58) {
-                col1 = putSegment(g, col1, y + 1, limit, "  │  TX ", Theme.inkMuted(), false);
-                col1 = putSegment(g, col1, y + 1, limit, formatByteRate(tx),
-                        txActive ? Theme.warm() : Theme.inkMuted(), false);
-                col1 = putSegment(g, col1, y + 1, limit, "  RX ", Theme.inkMuted(), false);
-                putSegment(g, col1, y + 1, limit, formatByteRate(rx),
-                        rxActive ? Theme.warm() : Theme.inkMuted(), false);
-                usedRows = 2;
-            } else {
-                usedRows = 2;
-                if (ih >= 7) {
-                    int col2 = x;
-                    col2 = putSegment(g, col2, y + 2, limit, "TX ", Theme.inkMuted(), false);
-                    col2 = putSegment(g, col2, y + 2, limit, formatByteRate(tx),
-                            txActive ? Theme.warm() : Theme.inkMuted(), false);
-                    col2 = putSegment(g, col2, y + 2, limit, "  │  RX ", Theme.inkMuted(), false);
-                    putSegment(g, col2, y + 2, limit, formatByteRate(rx),
-                            rxActive ? Theme.warm() : Theme.inkMuted(), false);
-                    usedRows = 3;
-                }
-            }
-        }
-        return usedRows;
     }
 
     private static void drawEncDecGauge(
@@ -1030,10 +933,12 @@ final class DashboardTileDetails {
                     Theme.put(g, barX + filled, y, remaining, "─".repeat(remaining), Theme.baseline());
             }
         }
-        int rx = Math.max(x + label.length() + 1, x + w - pctStr.length());
-        boolean active = value != null && value > 0.0;
-        Theme.put(g, rx, y, Math.max(0, x + w - rx), pctStr,
-                active ? Theme.utilizationColor(value) : Theme.inkMuted(), active);
+        if (label.length() + 1 + pctStr.length() <= w) {
+            int rx = x + w - pctStr.length();
+            boolean active = value != null && value > 0.0;
+            Theme.put(g, rx, y, pctStr.length(), pctStr,
+                    active ? Theme.utilizationColor(value) : Theme.inkMuted(), active);
+        }
     }
 
     private static void drawCenteredMuted(TextGraphics g, int x, int y, int w, String text) {
@@ -1046,6 +951,91 @@ final class DashboardTileDetails {
     // -------------------------------------------------------------------------
     // Shared border title & formatting helpers
     // -------------------------------------------------------------------------
+
+    private static void drawMetricTitle(
+            TextGraphics graphics, int x, int y, int width,
+            String label, String modelName, Double usage, Double temp,
+            String extraText, TextColor extraColor,
+            String rightText, TextColor rightColor, boolean selected) {
+        int budget = width - 4;
+        if (budget <= 0)
+            return;
+        TextColor labelColor = selected ? Theme.accent()
+                : (rightColor != null ? rightColor : Theme.inkSecondary());
+        String prefix = selected ? " ▸ " : " ";
+        String arrow = " › ";
+        int maxCol = x + width - 2;
+
+        String rightBadge = rightText != null ? (rightText.startsWith(" ") ? rightText : " " + rightText) : null;
+        String rightBlock = rightBadge != null ? rightBadge + arrow : arrow;
+        boolean showRight = rightBadge != null && budget - rightBlock.length() >= 10;
+        int leftLimit = showRight ? maxCol - rightBlock.length() : maxCol - arrow.length();
+        int leftBudget = leftLimit - (x + 2);
+
+        String usageText = usage != null ? percent(usage) : null;
+        String tempText = temp != null ? temperature(temp) : null;
+        int compactStatsLen = (usageText != null ? usageText.length() : 0)
+                + (usageText != null && tempText != null ? 1 : 0)
+                + (tempText != null ? tempText.length() : 0);
+        int baseLen = prefix.length() + label.length();
+        int statsExtra = compactStatsLen > 0 ? 1 + compactStatsLen : 0;
+        boolean includeModelWide = modelName != null && !modelName.isEmpty()
+                && baseLen + 3 + modelName.length() + statsExtra <= leftBudget;
+        boolean includeModel = includeModelWide
+                || (modelName != null && !modelName.isEmpty()
+                        && baseLen + 1 + modelName.length() + statsExtra <= leftBudget);
+
+        int col = x + 2;
+        col = putSegment(graphics, col, y, leftLimit, prefix, labelColor, true);
+        col = putSegment(graphics, col, y, leftLimit, label, labelColor, true);
+        if (includeModel) {
+            col = putSegment(graphics, col, y, leftLimit, includeModelWide ? " · " : " ", Theme.inkMuted(), false);
+            col = putSegment(graphics, col, y, leftLimit, modelName, Theme.ink(), true);
+        }
+        if (usageText == null && tempText == null) {
+            if (!includeModel && col + 1 < leftLimit) {
+                String sep = col + 3 + 3 <= leftLimit ? " · " : " ";
+                col = putSegment(graphics, col, y, leftLimit, sep, Theme.inkMuted(), false);
+                col = putSegment(graphics, col, y, leftLimit, "n/a", Theme.inkMuted(), true);
+            }
+        } else {
+            if (usageText != null && col + 1 < leftLimit) {
+                String sep = col + 3 + compactStatsLen <= leftLimit ? " · " : " ";
+                if (col + sep.length() + usageText.length() <= leftLimit) {
+                    col = putSegment(graphics, col, y, leftLimit, sep, Theme.inkMuted(), false);
+                    col = putSegment(graphics, col, y, leftLimit, usageText, Theme.utilizationColor(usage), true);
+                }
+            }
+            if (tempText != null && col + 1 < leftLimit) {
+                String sep = (includeModel || usageText == null) && col + 3 + tempText.length() <= leftLimit
+                        ? " · " : " ";
+                if (col + sep.length() + tempText.length() <= leftLimit) {
+                    col = putSegment(graphics, col, y, leftLimit, sep, Theme.inkMuted(), false);
+                    col = putSegment(graphics, col, y, leftLimit, tempText, Theme.temperatureColor(temp), true);
+                }
+            }
+            if (extraText != null && col + 1 < leftLimit) {
+                String sep = col + 3 + extraText.length() <= leftLimit ? " · " : " ";
+                if (col + sep.length() + extraText.length() <= leftLimit) {
+                    col = putSegment(graphics, col, y, leftLimit, sep, Theme.inkMuted(), false);
+                    col = putSegment(graphics, col, y, leftLimit, extraText,
+                            extraColor != null ? extraColor : Theme.ink(), true);
+                }
+            }
+        }
+
+        if (showRight) {
+            int rx = maxCol - rightBlock.length();
+            Theme.put(graphics, rx, y, rightBadge.length(), rightBadge,
+                    rightColor != null ? rightColor : Theme.ink(), false);
+            Theme.put(graphics, rx + rightBadge.length(), y, arrow.length(), arrow,
+                    selected ? Theme.accent() : Theme.inkMuted(), selected);
+        } else {
+            int ax = Math.min(col, maxCol - arrow.length());
+            Theme.put(graphics, ax, y, arrow.length(), arrow,
+                    selected ? Theme.accent() : Theme.inkMuted(), selected);
+        }
+    }
 
     static void drawSplitTitle(
             TextGraphics graphics, int x, int y, int width,
@@ -1105,7 +1095,7 @@ final class DashboardTileDetails {
             return null;
         if (hz >= 1_000_000_000L)
             return String.format(Locale.US, "%.1f GHz", hz / 1_000_000_000.0);
-        return (hz / 1_000_000L) + " MHz";
+        return String.format(Locale.US, "%3d MHz", hz / 1_000_000L);
     }
 
     private static String formatFrequencyCompactHz(Long hz) {
@@ -1113,7 +1103,7 @@ final class DashboardTileDetails {
             return null;
         if (hz >= 1_000_000_000L)
             return String.format(Locale.US, "%.1fG", hz / 1_000_000_000.0);
-        return (hz / 1_000_000L) + "M";
+        return String.format(Locale.US, "%3dM", hz / 1_000_000L);
     }
 
     static String fitFrequencyHz(Long hz, int maxWidth) {
@@ -1131,9 +1121,9 @@ final class DashboardTileDetails {
     static String formatWatts(Double watts) {
         if (watts == null)
             return "n/a";
-        return watts < 100.0
-                ? String.format(Locale.US, "%.2fW", watts)
-                : String.format(Locale.US, "%.0fW", watts);
+        return watts < 99.995
+                ? String.format(Locale.US, "%5.2fW", watts)
+                : String.format(Locale.US, "%5.1fW", watts);
     }
 
     static String formatLoadAverage(RCpuSnapshot.LoadAverage load) {
@@ -1147,13 +1137,22 @@ final class DashboardTileDetails {
     static String formatByteRate(Long bytesPerSecond) {
         if (bytesPerSecond == null)
             return "n/a";
-        if (bytesPerSecond >= BYTES_PER_GIB)
-            return String.format(Locale.US, "%.1f GiB/s", bytesPerSecond / BYTES_PER_GIB);
-        if (bytesPerSecond >= BYTES_PER_MIB)
-            return String.format(Locale.US, "%.1f MiB/s", bytesPerSecond / BYTES_PER_MIB);
-        if (bytesPerSecond >= BYTES_PER_KIB)
-            return String.format(Locale.US, "%.0f KiB/s", bytesPerSecond / BYTES_PER_KIB);
-        return bytesPerSecond + " B/s";
+        if (bytesPerSecond >= BYTES_PER_GIB) {
+            double g = bytesPerSecond / BYTES_PER_GIB;
+            return g >= 99.95
+                    ? String.format(Locale.US, "%4.0f GiB/s", g)
+                    : String.format(Locale.US, "%4.1f GiB/s", g);
+        }
+        if (bytesPerSecond >= BYTES_PER_MIB) {
+            double m = bytesPerSecond / BYTES_PER_MIB;
+            return m >= 99.95
+                    ? String.format(Locale.US, "%4.0f MiB/s", m)
+                    : String.format(Locale.US, "%4.1f MiB/s", m);
+        }
+        double k = bytesPerSecond / BYTES_PER_KIB;
+        return k >= 99.95
+                ? String.format(Locale.US, "%4.0f KiB/s", k)
+                : String.format(Locale.US, "%4.1f KiB/s", k);
     }
 
     static String formatBytesBinary(Long bytes) {
@@ -1185,41 +1184,39 @@ final class DashboardTileDetails {
     }
 
     private static String formatMhz(Long mhz) {
-        return mhz == null ? "n/a" : mhz + " MHz";
+        return mhz == null ? "n/a" : String.format(Locale.US, "%4d MHz", mhz);
     }
 
-    private static String formatMhzCompact(Long mhz) {
-        return mhz == null ? "n/a" : mhz + "MHz";
-    }
-
-    private static String formatVramPairCompact(RGpuSnapshot gpu) {
+    private static String formatVramPairNoPercent(RGpuSnapshot gpu) {
         if (gpu.memoryUsedBytes() == null && gpu.memoryTotalBytes() == null)
             return "n/a";
         String used = gpu.memoryUsedBytes() == null ? "n/a" : formatBytesCompact(gpu.memoryUsedBytes());
-        String total = gpu.memoryTotalBytes() == null ? "n/a" : formatBytesCompact(gpu.memoryTotalBytes());
-        if (gpu.memoryUsedBytes() != null && gpu.memoryTotalBytes() != null && gpu.memoryTotalBytes() > 0)
-            return used + "/" + total + "(" + percent(ratio(gpu.memoryUsedBytes(), gpu.memoryTotalBytes())) + ")";
+        String total = gpu.memoryTotalBytes() == null ? "n/a" : formatBytesCompact(gpu.memoryTotalBytes()).trim();
         return used + "/" + total;
     }
 
     private static String formatBytesCompact(long bytes) {
-        if (bytes >= BYTES_PER_GIB)
-            return String.format(Locale.US, "%.1fG", bytes / BYTES_PER_GIB);
-        if (bytes >= BYTES_PER_MIB)
-            return String.format(Locale.US, "%.0fM", bytes / BYTES_PER_MIB);
-        return String.format(Locale.US, "%.0fK", bytes / BYTES_PER_KIB);
-    }
-
-    private static String formatSwapSummary(RMemorySnapshot mem) {
-        if (mem.swapTotalBytes() <= 0)
-            return "Swap off";
-        double pct = ratio(mem.swapUsedBytes(), mem.swapTotalBytes());
-        return "Swap " + formatGiBShort(mem.swapUsedBytes()) + "/"
-                + formatGiBShort(mem.swapTotalBytes()) + "G (" + percent(pct) + ")";
+        if (bytes >= BYTES_PER_GIB) {
+            double g = bytes / BYTES_PER_GIB;
+            return g >= 99.95
+                    ? String.format(Locale.US, "%4.0fG", g)
+                    : String.format(Locale.US, "%4.1fG", g);
+        }
+        if (bytes >= BYTES_PER_MIB) {
+            double m = bytes / BYTES_PER_MIB;
+            return m >= 999.5
+                    ? String.format(Locale.US, "%4.1fG", bytes / BYTES_PER_GIB)
+                    : String.format(Locale.US, "%4.0fM", m);
+        }
+        return String.format(Locale.US, "%4.0fK", bytes / BYTES_PER_KIB);
     }
 
     private static String formatGiBShort(long bytes) {
         return String.format(Locale.US, "%.1f", bytes / BYTES_PER_GIB);
+    }
+
+    private static String formatGiBPadded(long bytes, int width) {
+        return String.format(Locale.US, "%" + width + ".1f", bytes / BYTES_PER_GIB);
     }
 
     private static String formatLoadPart(Double value) {
@@ -1297,11 +1294,11 @@ final class DashboardTileDetails {
     }
 
     private static String percent(Double value) {
-        return value == null ? "n/a" : String.format(Locale.US, "%.0f%%", value);
+        return value == null ? "n/a" : String.format(Locale.US, "%3.0f%%", value);
     }
 
     private static String temperature(Double value) {
-        return value == null ? "n/a" : String.format(Locale.US, "%.0f°C", value);
+        return value == null ? "n/a" : String.format(Locale.US, "%2.0f°C", value);
     }
 
     private static double ratio(long used, long total) {

@@ -568,31 +568,19 @@ public final class DashboardOverviewRenderer {
         double[] samples = history == null ? new double[0] : history.samples(range);
         int chartY = y + 4;
         int chartHeight = Math.max(4, overlayHeight - (explainer ? 13 : 10));
-        double[] swapSamples = selectedCard == 1
-                ? (swapHistory == null ? new double[0] : swapHistory.samples(range))
-                : new double[0];
         boolean network = card.kind() == ROverviewCard.Kind.NETWORK;
         double[] txSamples = network && networkTxHistory != null
                 ? networkTxHistory.samples(range) : new double[0];
-        double max = selectedCard == 1
-                ? Math.max(axisMaximum(1, samples, overlayWidth - 2),
-                        axisMaximum(1, swapSamples, overlayWidth - 2))
-                : network
-                        ? Math.max(axisMaximum(selectedCard, samples, overlayWidth - 2),
-                                axisMaximum(selectedCard, txSamples, overlayWidth - 2))
-                        : axisMaximum(selectedCard, samples, overlayWidth - 2);
+        double max = network
+                ? Math.max(axisMaximum(selectedCard, samples, overlayWidth - 2),
+                        axisMaximum(selectedCard, txSamples, overlayWidth - 2))
+                : axisMaximum(selectedCard, samples, overlayWidth - 2);
         int noteY = chartY + chartHeight;
         if (history == null)
             Theme.put(graphics, innerX, chartY, innerW, "history unavailable for this metric", Theme.inkMuted());
         else {
             String coverage = history.coverageNote(range);
-            if (selectedCard == 1) {
-                LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
-                        chartUnit(selectedCard),
-                        new LineChart.Series("used", samples, Theme.memorySeries(), false, Theme.memoryGradient()),
-                        new LineChart.Series("swap", swapSamples, Theme.swapSeries(), false),
-                        max, cursor, compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
-            } else if (network) {
+            if (network) {
                 LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
                         chartUnit(selectedCard),
                         new LineChart.Series("up", txSamples, Theme.netTxSeries(), false),
@@ -614,9 +602,6 @@ public final class DashboardOverviewRenderer {
                         : "▸ cursor " + formatMetric(samples[cursor], selectedCard);
                 if (network && cursor < txSamples.length && !Double.isNaN(txSamples[cursor]))
                     readout = readout + "   ↑" + formatMetric(txSamples[cursor], selectedCard);
-                if (selectedCard == 1 && cursor < swapSamples.length
-                        && !Double.isNaN(swapSamples[cursor]))
-                    readout = readout + "   swap " + formatMetric(swapSamples[cursor], 1);
                 Theme.put(graphics, innerX, noteY, innerW, readout, Theme.accent());
                 noteY++;
             }
@@ -933,11 +918,6 @@ public final class DashboardOverviewRenderer {
     /**
      * Scales a chart to the data it can actually display: the most recent samples that fit in the plot, never below {@code floor} and optionally capped by {@code ceiling}.
      */
-    private static double adaptiveMaximum(double[] samples, int chartWidth,
-            double floor, double ceiling) {
-        return adaptiveMaximum(samples, chartWidth, null, floor, ceiling);
-    }
-
     private static double adaptiveMaximum(double[] samples, int chartWidth, String unit,
             double floor, double ceiling) {
         return adaptiveMaximumOver(samples,
@@ -1017,17 +997,7 @@ public final class DashboardOverviewRenderer {
     }
 
     private static String mibRate(Double mebibytesPerSecond) {
-        if (mebibytesPerSecond == null || Double.isNaN(mebibytesPerSecond))
-            return "n/a";
-        if (mebibytesPerSecond >= 1000) {
-            double gbs = mebibytesPerSecond / 1000.0;
-            return gbs >= 100
-                    ? String.format(Locale.US, "%.0f GB/s", gbs)
-                    : String.format(Locale.US, "%.1f GB/s", gbs);
-        }
-        return mebibytesPerSecond >= 100
-                ? String.format(Locale.US, "%.0f MB/s", mebibytesPerSecond)
-                : String.format(Locale.US, "%.1f MB/s", mebibytesPerSecond);
+        return DashboardTileDetails.formatScaledRate(mebibytesPerSecond, "MB/s", "GB/s");
     }
 
     private static Double mib(Double bytesPerSecond) {
@@ -1035,17 +1005,7 @@ public final class DashboardOverviewRenderer {
     }
 
     private static String mbpsRate(Double megabitsPerSecond) {
-        if (megabitsPerSecond == null || Double.isNaN(megabitsPerSecond))
-            return "n/a";
-        if (megabitsPerSecond >= 1000) {
-            double gbps = megabitsPerSecond / 1000.0;
-            return gbps >= 100
-                    ? String.format(Locale.US, "%.0f Gbps", gbps)
-                    : String.format(Locale.US, "%.1f Gbps", gbps);
-        }
-        return megabitsPerSecond >= 100
-                ? String.format(Locale.US, "%.0f Mbps", megabitsPerSecond)
-                : String.format(Locale.US, "%.1f Mbps", megabitsPerSecond);
+        return DashboardTileDetails.formatScaledRate(megabitsPerSecond, "Mbps", "Gbps");
     }
 
     private static Double mbps(Double bytesPerSecond) {
@@ -1201,8 +1161,7 @@ public final class DashboardOverviewRenderer {
             int card, String note) {
         switch (card) {
             case 0 -> drawSingleSeriesLegend(graphics, x, y, width, "● total", Theme.cpuSeries(), note);
-            case 1 -> drawTwoSeriesLegend(graphics, x, y, width,
-                    "▲ used", Theme.memorySeries(), "▼ swap", Theme.swapSeries(), note);
+            case 1 -> drawSingleSeriesLegend(graphics, x, y, width, "● used", Theme.memorySeries(), note);
             case 2 -> drawTwoSeriesLegend(graphics, x, y, width,
                     "▲ up", Theme.netTxSeries(), "▼ down", Theme.netRxSeries(), note);
             case 3 -> drawSingleSeriesLegend(graphics, x, y, width, "● gpu", Theme.gpuSeries(), note);
@@ -1254,21 +1213,6 @@ public final class DashboardOverviewRenderer {
                 new String[]{"-1h", "-40m", "-20m", "now"};
             case SIX_HOURS ->
                 new String[]{"-6h", "-4h", "-2h", "now"};
-        };
-    }
-
-    private static String legendFor(int card) {
-        return switch (card) {
-            case 0 ->
-                "● total";
-            case 1 ->
-                "● used   ○ swap";
-            case 2 ->
-                "● down   ○ up";
-            case 3 ->
-                "● gpu";
-            default ->
-                "● disk I/O";
         };
     }
 
@@ -1499,7 +1443,7 @@ public final class DashboardOverviewRenderer {
         int iw = Panel.interiorW(width);
         int ih = Panel.interiorH(height);
         TileSpec spec = buildTileSpec(card, snapshot, cpuHistory, memoryHistory,
-                networkRxHistory, networkTxHistory, gpuSeries.utilization(), diskIoHistory, filesystems,
+                networkRxHistory, networkTxHistory, gpuSeries.utilization(), diskIoHistory,
                 error, iw, ih);
         drawTileTitle(graphics, x, y, width, spec.label(), spec.valueText(), spec.valueColor(),
                 spec.secondaryValueText(), spec.secondaryValueColor(), selected);
@@ -1532,7 +1476,7 @@ public final class DashboardOverviewRenderer {
             case 0 ->
                 Theme.cpuGradient();
             case 1 ->
-                Theme.memoryGradient();
+                null;
             case 2 ->
                 Theme.netRxGradient();
             case 3 ->
@@ -1556,7 +1500,7 @@ public final class DashboardOverviewRenderer {
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, List<RFilesystemSeries> filesystems,
+            TimeSeriesBuffer diskIoHistory,
             String error, int interiorWidth, int interiorHeight) {
         TimeSeriesBuffer.Range range = TimeSeriesBuffer.Range.FIFTEEN_MINUTES;
         int capacity = LineChart.compactSampleCapacity(interiorWidth, interiorHeight, Theme.BRAILLE);
@@ -1696,25 +1640,48 @@ public final class DashboardOverviewRenderer {
         TextColor labelColor = selected ? Theme.accent() : Theme.inkSecondary();
         int baseLength = prefix.length() + label.length() + valueText.length()
                 + secondaryText.length() + arrow.length() + trailing.length();
-        if (baseLength + 2 > budget) {
-            String compact = prefix + label + " " + valueText + " " + secondaryText + arrow + trailing;
-            Theme.put(graphics, x + 2, y, budget, Theme.clipToWidth(compact, budget), labelColor, true);
+        String chosenLabel = label;
+        String sep = " · ";
+        boolean showSecondary = true;
+        if (baseLength + 6 <= budget) {
+            sep = " · ";
+        } else if (baseLength + 2 <= budget) {
+            sep = " ";
+        } else if ("Network".equals(label)
+                && prefix.length() + "Net".length() + 1 + valueText.length() + 1
+                + secondaryText.length() + arrow.length() + trailing.length() <= budget) {
+            chosenLabel = "Net";
+            sep = " ";
+        } else if (prefix.length() + label.length() + 1 + valueText.length() + arrow.length() + trailing.length() <= budget) {
+            sep = " ";
+            showSecondary = false;
+        } else {
+            String clippedLabel = Theme.clipToWidth(label,
+                    Math.max(0, budget - prefix.length() - arrow.length() - trailing.length()));
+            int col = x + 2;
+            Theme.put(graphics, col, y, prefix.length(), prefix, labelColor, true);
+            col += prefix.length();
+            Theme.put(graphics, col, y, clippedLabel.length(), clippedLabel, labelColor, true);
+            col += clippedLabel.length();
+            Theme.put(graphics, col, y, arrow.length(), arrow,
+                    selected ? Theme.accent() : Theme.inkMuted(), selected);
             return;
         }
-        String sep = baseLength + 6 <= budget ? " · " : " ";
         int col = x + 2;
         Theme.put(graphics, col, y, prefix.length(), prefix, labelColor, true);
         col += prefix.length();
-        Theme.put(graphics, col, y, label.length(), label, labelColor, true);
-        col += label.length();
+        Theme.put(graphics, col, y, chosenLabel.length(), chosenLabel, labelColor, true);
+        col += chosenLabel.length();
         Theme.put(graphics, col, y, sep.length(), sep, Theme.inkMuted());
         col += sep.length();
         Theme.put(graphics, col, y, valueText.length(), valueText, valueColor, true);
         col += valueText.length();
-        Theme.put(graphics, col, y, sep.length(), sep, Theme.inkMuted());
-        col += sep.length();
-        Theme.put(graphics, col, y, secondaryText.length(), secondaryText, secondaryColor, true);
-        col += secondaryText.length();
+        if (showSecondary) {
+            Theme.put(graphics, col, y, sep.length(), sep, Theme.inkMuted());
+            col += sep.length();
+            Theme.put(graphics, col, y, secondaryText.length(), secondaryText, secondaryColor, true);
+            col += secondaryText.length();
+        }
         Theme.put(graphics, col, y, arrow.length(), arrow,
                 selected ? Theme.accent() : Theme.inkMuted(), selected);
     }
@@ -1875,11 +1842,11 @@ public final class DashboardOverviewRenderer {
     }
 
     private static String percent(Double value) {
-        return value == null ? "n/a" : String.format("%.0f%%", value);
+        return value == null ? "n/a" : String.format(Locale.US, "%3.0f%%", value);
     }
 
     private static String temperature(Double value) {
-        return value == null ? "n/a" : String.format("%.0f°C", value);
+        return value == null ? "n/a" : String.format(Locale.US, "%2.0f°C", value);
     }
 
     private static String gib(long bytes) {

@@ -52,7 +52,7 @@ Shell / Page ── schedules ──▶ Provider ── reads ──▶ OSHI, /p
 ```
 
 - A **Page** owns feature interaction and rendering; it does not collect system data itself.
-- A **Provider** reads or decodes data and returns typed values. OSHI is used for CPU and memory; Linux providers use proc/sys files or system commands for other metrics and features.
+- A **Provider** reads or decodes data and returns typed values. OSHI is used for CPU, memory, GPU, host, network, and disk (supplemented by Linux sysfs helpers or CLI readers where OSHI omits metrics).
 - A **Snapshot** carries immutable data from collection to rendering. Missing data remains distinct from a measured zero.
 - `Shell` keeps slow collection and command work off the terminal input/render loop. It alone owns and updates the Lanterna screen.
 - External feature commands use `ICommandRunner`, which accepts argument lists and timeouts rather than shell command strings. `ProcessCommandRunner` drains and caps output and terminates timed-out children.
@@ -89,7 +89,7 @@ Paths below are relative to the repository root.
 | `server/src/main/java/com/ricky/thyme/feature/cpu/` | CPU snapshot (`RCpuSnapshot` with `highestFrequencyHz()`, `LoadAverage`, package power, and per-core temps), `LinuxCpuSensors` (RAPL/hwmon power & `coretemp` per-core temps), and `OshiCpuProvider`. |
 | `server/src/main/java/com/ricky/thyme/feature/memory/` | Memory snapshot (`RMemorySnapshot` with `availableBytes()`), OSHI provider, and standalone memory page. |
 | `server/src/main/java/com/ricky/thyme/feature/gpu/` | Immutable GPU snapshots (`RGpuSnapshot` including VRAM controller util, ENC/DEC, PCIe TX/RX, power limit), vendor extensions for metrics OSHI `GpuStats` omits (`IGpuTelemetryBackend`, `NvidiaExtended` via direct JNA NVML, `AmdExtended`, `IntelExtended`, `LinuxDrmSysfs`), and multi-GPU provider (`OshiGpuProvider` using OSHI `GpuStats` sessions with cached device lookup, supplemented by vendor extensions). |
-| `server/src/main/java/com/ricky/thyme/feature/disk/` | Disk/filesystem snapshot and Linux collection provider. |
+| `server/src/main/java/com/ricky/thyme/feature/disk/` | Disk/filesystem snapshot (`RDiskSnapshot`), `IDiskProvider`, `OshiDiskProvider` (delta-based disk/filesystem telemetry), `OshiDiskSource` (TTL-cached OSHI `DiskStats`, `HWDiskStore`, and `OSFileStore` reader), and `LinuxDiskTopology` (container `hostRoot` mount normalization, pseudo-disk/system-mount filtering, and `/sys/fs/btrfs` multi-device resolution). |
 | `server/src/main/java/com/ricky/thyme/feature/network/` | Network snapshot (`RNetworkSnapshot`) and OSHI-based throughput provider (`LinuxNetworkProvider` computing per-interface and aggregate RX/TX byte rates). |
 | `server/src/main/java/com/ricky/thyme/feature/services/` | systemd service model, provider, and standalone page implementation. |
 | `server/src/main/java/com/ricky/thyme/feature/containers/` | Docker container model, provider/socket client contracts (`IContainerProvider`, `DockerContainerProvider`, `IDockerEngineClient`, `UnixSocketDockerClient`), and the card-grid container page. `SvgIconRasterizer` turns Simple Icons SVGs into 6x3 sprites; `ContainerIconCache` keeps them in `~/.cache/thyme/container-icons.json`, fills it at deploy time (`ServerMain --sync-icons`, run by `deploy.sh`) and converts icons for new containers while the page runs. |

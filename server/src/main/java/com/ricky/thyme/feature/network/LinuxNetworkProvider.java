@@ -103,7 +103,7 @@ public final class LinuxNetworkProvider implements INetworkProvider {
     }
 
     private static boolean isIgnoredInterface(String name) {
-        return name.equals("lo")
+        return "lo".equals(name)
                 || name.startsWith("docker")
                 || name.startsWith("br-")
                 || name.startsWith("veth")

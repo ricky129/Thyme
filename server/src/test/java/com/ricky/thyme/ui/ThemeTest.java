@@ -77,36 +77,105 @@ class ThemeTest {
     // ── filesystemColor ──────────────────────────────────────────────────────
 
     @Test
-    void filesystemColorWarn() {
-        assertEquals(Theme.warm(), Theme.testFilesystemColor(85.0));
-        assertEquals(Theme.warm(), Theme.testFilesystemColor(94.9));
+    void filesystemColorLevelsAndProgression() {
+        assertEquals(Theme.inkMuted(), Theme.filesystemColor(null));
+        assertEquals(Theme.good(), Theme.filesystemColor(25.0));
+        assertEquals(Theme.good(), Theme.filesystemColor(50.0));
+        assertEquals(Theme.warm(), Theme.filesystemColor(85.0));
+        assertEquals(Theme.critical(), Theme.filesystemColor(95.0));
+        assertEquals(Theme.critical(), Theme.filesystemColor(100.0));
+
+        Theme.Preset previous = Theme.preset();
+        try {
+            Theme.setPreset(Theme.Preset.WARM_EARTH);
+            var low = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testFilesystemColor(50.0, true, false, false);
+            var mid = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testFilesystemColor(70.0, true, false, false);
+            var warn = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testFilesystemColor(85.0, true, false, false);
+            var high = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testFilesystemColor(90.0, true, false, false);
+            var crit = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testFilesystemColor(95.0, true, false, false);
+            assertTrue(mid.getRed() > low.getRed() && mid.getRed() < warn.getRed(),
+                    "70% used must interpolate between low and warn");
+            assertTrue(high.getGreen() < warn.getGreen() && high.getGreen() > crit.getGreen(),
+                    "90% used must interpolate between warn and critical");
+        } finally {
+            Theme.setPreset(previous);
+        }
+    }
+
+    // ── temperatureColor & latencyColor ──────────────────────────────────────
+
+    @Test
+    void temperatureColorNull() {
+        assertEquals(Theme.inkMuted(), Theme.temperatureColor(null));
     }
 
     @Test
-    void filesystemColorCritical() {
-        assertEquals(Theme.critical(), Theme.testFilesystemColor(95.0));
-    }
-
-    @Test
-    void filesystemColorNormal() {
-        assertEquals(Theme.good(), Theme.testFilesystemColor(50.0));
-    }
-
-    // ── temperatureColor ─────────────────────────────────────────────────────
-
-    @Test
-    void temperatureColorWarn() {
+    void temperatureColorCoolWarnAndCritical() {
+        assertEquals(Theme.good(), Theme.temperatureColor(35.0));
+        assertEquals(Theme.good(), Theme.temperatureColor(40.0));
         assertEquals(Theme.warm(), Theme.temperatureColor(80.0));
-    }
-
-    @Test
-    void temperatureColorCritical() {
         assertEquals(Theme.critical(), Theme.temperatureColor(90.0));
+        assertEquals(Theme.critical(), Theme.temperatureColor(100.0));
     }
 
     @Test
-    void temperatureColorNormal() {
-        assertEquals(Theme.good(), Theme.temperatureColor(60.0));
+    void temperatureColorProgressesSmoothlyInTruecolor() {
+        Theme.Preset previous = Theme.preset();
+        try {
+            Theme.setPreset(Theme.Preset.WARM_EARTH);
+            var cool = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testTemperatureColor(40.0, true, false, false);
+            var mid = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testTemperatureColor(60.0, true, false, false);
+            var warn = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testTemperatureColor(80.0, true, false, false);
+            var hot = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testTemperatureColor(85.0, true, false, false);
+            var crit = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testTemperatureColor(90.0, true, false, false);
+            assertTrue(mid.getRed() > cool.getRed() && mid.getRed() < warn.getRed(),
+                    "60°C must interpolate between cool and warm");
+            assertTrue(hot.getGreen() < warn.getGreen() && hot.getGreen() > crit.getGreen(),
+                    "85°C must interpolate between warm and critical");
+        } finally {
+            Theme.setPreset(previous);
+        }
+    }
+
+    @Test
+    void latencyColorCoolWarnCriticalAndProgression() {
+        assertEquals(Theme.inkMuted(), Theme.latencyColor(null));
+        assertEquals(Theme.good(), Theme.latencyColor(0.0));
+        assertEquals(Theme.good(), Theme.latencyColor(1.0));
+        assertEquals(Theme.warm(), Theme.latencyColor(15.0));
+        assertEquals(Theme.critical(), Theme.latencyColor(50.0));
+        assertEquals(Theme.critical(), Theme.latencyColor(120.0));
+
+        Theme.Preset previous = Theme.preset();
+        try {
+            Theme.setPreset(Theme.Preset.WARM_EARTH);
+            var low = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testLatencyColor(1.0, true, false, false);
+            var mid = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testLatencyColor(8.0, true, false, false);
+            var warn = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testLatencyColor(15.0, true, false, false);
+            var high = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testLatencyColor(32.5, true, false, false);
+            var crit = (com.googlecode.lanterna.TextColor.RGB)
+                    Theme.testLatencyColor(50.0, true, false, false);
+            assertTrue(mid.getRed() > low.getRed() && mid.getRed() < warn.getRed(),
+                    "8ms must interpolate between low and warn");
+            assertTrue(high.getGreen() < warn.getGreen() && high.getGreen() > crit.getGreen(),
+                    "32.5ms must interpolate between warn and critical");
+        } finally {
+            Theme.setPreset(previous);
+        }
     }
 
     // ── drawPanel (smoke test via VirtualTerminal) ───────────────────────────

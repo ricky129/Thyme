@@ -100,7 +100,7 @@ class UiSnapshotTest {
     }
 
     @Test
-    void rendersUsedAndSwapSeriesInRamDetail() throws IOException {
+    void rendersSingleUsedSeriesAndNumericSwapInRamDetail() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
         RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail", size, (graphics, terminalSize) ->
@@ -111,49 +111,13 @@ class UiSnapshotTest {
                         TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 149, false, true,
                         List.of(), 0, new int[0]));
         String text = Files.readString(Path.of("target", "ui-snapshots", "ram-detail-120x35.txt"));
-        assertTrue(text.contains("▲ used"));
-        assertTrue(text.contains("▼ swap"));
+        assertTrue(text.contains("● used"), "RAM detail must chart single used series");
+        assertFalse(text.contains("▼ swap"), "RAM detail must not chart swap as a mirrored series");
+        assertTrue(text.contains("swap "), "RAM detail must keep numeric swap summary");
         if (Theme.BRAILLE)
-            assertTrue(hasBraille(text), "mirrored RAM detail should draw braille bars");
+            assertTrue(hasBraille(text), "RAM detail should draw braille chart");
         else
-            assertTrue(text.contains("█"), "mirrored RAM detail should draw block bars");
-    }
-
-    @Test
-    void hidesSwapDashesWhenSwapUsageIsZero() throws IOException {
-        TerminalSize size = new TerminalSize(120, 35);
-        RDashboardSnapshot snapshot = snapshot();
-        writeSnapshot("ram-detail-zero-swap", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
-                        history(42, 900), history(68, 150), flatHistory(0, 150),
-                        history(54, 900), history(12, 900), history(3.5, 900),
-                        new EventLogBuffer(), null, 1, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true,
-                        List.of(), 0, new int[0]));
-        String text = Files.readString(
-                Path.of("target", "ui-snapshots", "ram-detail-zero-swap-120x35.txt"));
-        assertTrue(text.contains("▼ swap"));
-        assertFalse(text.contains("·█·"), "zero swap must not draw dashed samples");
-    }
-
-    @Test
-    void drawsSwapDownToZeroBeforeHidingIt() throws IOException {
-        TerminalSize size = new TerminalSize(120, 35);
-        RDashboardSnapshot snapshot = snapshot();
-        writeSnapshot("ram-detail-swap-drop", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
-                        history(42, 900), history(68, 150), swapDropHistory(150),
-                        history(54, 900), history(12, 900), history(3.5, 900),
-                        new EventLogBuffer(), null, 1, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true,
-                        List.of(), 0, new int[0]));
-        String text = Files.readString(
-                Path.of("target", "ui-snapshots", "ram-detail-swap-drop-120x35.txt"));
-        assertTrue(text.contains("▲ used") && text.contains("▼ swap"));
-        if (Theme.BRAILLE)
-            assertTrue(hasBraille(text), "mirrored swap drop should draw braille bars");
-        else
-            assertTrue(text.contains("█"), "mirrored swap drop should draw block bars");
+            assertTrue(text.contains("█"), "RAM detail should draw block chart");
     }
 
     @Test
@@ -198,12 +162,13 @@ class UiSnapshotTest {
                 Path.of("target", "ui-snapshots", "filesystem-overview-120x35.txt"));
         assertTrue(overview.contains("Disk /"));
         assertTrue(overview.contains("Disk /home"));
-        assertTrue(overview.contains("R 1.2 MB/s") && overview.contains("W 0.8 MB/s"),
+        assertTrue(overview.contains("▲ 1.2 MB/s") && overview.contains("▼ 0.8 MB/s"),
                 "Disk / tile must show split read and write rates");
-        assertTrue(overview.contains("R 2.4 MB/s") && overview.contains("W 0.4 MB/s"),
+        assertTrue(overview.contains("▲ 2.4 MB/s") && overview.contains("▼ 0.4 MB/s"),
                 "Disk /home tile must show split read and write rates");
-        assertTrue(overview.contains("▲ R") && overview.contains("▼ W") && overview.contains("pk "),
-                "Disk tiles must show split read/write legend and peak stats");
+        assertFalse(overview.contains("R avg ") || overview.contains("W avg "),
+                "Homepage disk tiles must not show avg stats");
+        assertFalse(overview.contains("pk "), "Homepage disk tiles must not show peak stats");
         assertTrue(overview.contains("+1 more"));
         String detail = Files.readString(
                 Path.of("target", "ui-snapshots", "disk-detail-120x35.txt"));
@@ -268,10 +233,9 @@ class UiSnapshotTest {
                         false, "", -1));
 
         String two = Files.readString(Path.of("target", "ui-snapshots", "two-filesystems-120x35.txt"));
-        assertTrue(two.contains("Disk /") && two.contains("Disk /home"));
-        assertTrue(two.contains("R 1.2 MB/s") && two.contains("W 0.8 MB/s"));
-        assertTrue(two.contains("R 2.4 MB/s") && two.contains("W 0.4 MB/s"));
-        assertTrue(two.contains("▲ R") && two.contains("▼ W"));
+        assertTrue(two.contains("/ · ▲ 1.2 MB/s") && two.contains("/home · ▲ 2.4 MB/s"));
+        assertTrue(two.contains("▼ 0.8 MB/s") && two.contains("▼ 0.4 MB/s"));
+        assertTrue(two.contains("120/480G") && two.contains("210/720G"));
         assertFalse(two.contains("more ›"));
         String many = Files.readString(Path.of("target", "ui-snapshots", "many-filesystems-120x35.txt"));
         assertTrue(many.contains("+1 more"));

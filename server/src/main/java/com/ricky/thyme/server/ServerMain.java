@@ -6,7 +6,7 @@ import com.ricky.thyme.feature.containers.ContainerPage;
 import com.ricky.thyme.feature.containers.DockerContainerProvider;
 import com.ricky.thyme.feature.cpu.OshiCpuProvider;
 import com.ricky.thyme.feature.dashboard.DashboardPage;
-import com.ricky.thyme.feature.disk.LinuxDiskProvider;
+import com.ricky.thyme.feature.disk.OshiDiskProvider;
 import com.ricky.thyme.feature.gpu.OshiGpuProvider;
 import com.ricky.thyme.feature.host.OshiHostProvider;
 import com.ricky.thyme.feature.memory.OshiMemoryProvider;
@@ -63,7 +63,7 @@ public final class ServerMain {
         GlobalConfig.set(GlobalConfig.OSHI_UTIL_SYS_PATH, sysRoot);
 
         var runner = new ProcessCommandRunner();
-        var diskProvider = new LinuxDiskProvider(hostRoot, sysRoot, runner);
+        var diskProvider = new OshiDiskProvider(hostRoot, sysRoot);
         var gpuProvider = new OshiGpuProvider();
         var serviceProvider = new ServiceProvider(runner);
         var dashboard = new DashboardPage(

@@ -232,8 +232,8 @@ class DashboardPageTest {
                 for (int column = 0; column < size.getColumns(); column++)
                     text.append(terminal.getCharacter(column, row).getCharacter());
             }
-            assertTrue(text.toString().contains("↓8.4 Mbps"));
-            assertTrue(text.toString().contains("↑4.2 Mbps"));
+            assertTrue(text.toString().contains("↓ 8.4 Mbps"));
+            assertTrue(text.toString().contains("↑ 4.2 Mbps"));
         }
     }
 

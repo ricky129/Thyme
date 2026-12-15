@@ -266,7 +266,7 @@ class LineChartTest {
             screen.refresh();
 
             // At the step transition column, vertical continuity must light dots across every plot row.
-            int stepCol = 5 + (35 - 5); // 20 samples -> 10 cols; index 10 is at col 5 of those 10
+            int stepCol = 5 + 35 - 5; // 20 samples -> 10 cols; index 10 is at col 5 of those 10
             int litRows = 0;
             for (int row = 1; row < 11; row++) {
                 char ch = terminal[0].getCharacter(stepCol, row).getCharacter();

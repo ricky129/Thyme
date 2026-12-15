@@ -629,9 +629,7 @@ public final class LineChart {
             return Math.abs(step - Math.rint(step)) < 1e-9 && Math.round(step) % 500 == 0;
         if (step >= 10)
             return Math.abs(step - Math.rint(step)) < 1e-9 && Math.round(step) % 5 == 0;
-        if (step >= 1)
-            return Math.abs(step - Math.rint(step)) < 1e-9;
-        return false;
+        return step >= 1 && Math.abs(step - Math.rint(step)) < 1e-9;
     }
 
     private static int estimatedAxisWidth(String unit, int totalWidth) {
@@ -643,11 +641,11 @@ public final class LineChart {
 
     private static boolean[] drawYAxis(
             TextGraphics g, int x, int y, int plotH, int axisW, double maxValue, String unit, boolean detailed) {
-        boolean[] guides = detailed ? new boolean[plotH] : null;
+        boolean[] guides = detailed ? new boolean[plotH] : new boolean[0];
         // Top label
         String top = formatAxisLabel(maxValue, unit);
         Theme.put(g, x, y, axisW, top, Theme.inkMuted());
-        if (guides != null && plotH > 1)
+        if (guides.length > 1)
             guides[0] = true;
         // Intermediate labels
         if (detailed && plotH >= 3) {
@@ -668,7 +666,7 @@ public final class LineChart {
     }
 
     private static void drawGuideRows(TextGraphics g, int x, int y, int w, int h, boolean[] guideRows) {
-        if (guideRows == null || w < 1)
+        if (guideRows == null || guideRows.length == 0 || w < 1)
             return;
         String line = String.valueOf(GUIDE_CHAR).repeat(w);
         g.setForegroundColor(Theme.gridline());
