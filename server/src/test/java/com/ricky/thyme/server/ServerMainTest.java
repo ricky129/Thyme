@@ -34,15 +34,17 @@ class ServerMainTest {
         assertFalse(options.shared());
         assertNull(options.viewerFile());
         assertFalse(options.readOnly());
+        assertFalse(options.touch());
     }
 
     @Test
     void parsesCliFlagsForSharedModeAndViewerFile() {
         ServerMain.LaunchOptions separate = ServerMain.parseLaunchOptions(
-                new String[] {"--shared", "--read-only", "--viewer-file", "/tmp/viewers"},
+                new String[] {"--shared", "--read-only", "--touch", "--viewer-file", "/tmp/viewers"},
                 key -> null);
         assertTrue(separate.shared());
         assertTrue(separate.readOnly());
+        assertTrue(separate.touch());
         assertEquals(Path.of("/tmp/viewers"), separate.viewerFile());
 
         ServerMain.LaunchOptions equalsForm = ServerMain.parseLaunchOptions(
@@ -58,11 +60,13 @@ class ServerMainTest {
         Map<String, String> env = Map.of(
                 "THYME_SHARED", "true",
                 "THYME_READ_ONLY", "1",
+                "THYME_TOUCH", "yes",
                 "THYME_VIEWER_FILE", "/run/thyme/env-viewers");
 
         ServerMain.LaunchOptions fromEnv = ServerMain.parseLaunchOptions(new String[0], env::get);
         assertTrue(fromEnv.shared());
         assertTrue(fromEnv.readOnly());
+        assertTrue(fromEnv.touch());
         assertEquals(Path.of("/run/thyme/env-viewers"), fromEnv.viewerFile());
 
         ServerMain.LaunchOptions overridden = ServerMain.parseLaunchOptions(

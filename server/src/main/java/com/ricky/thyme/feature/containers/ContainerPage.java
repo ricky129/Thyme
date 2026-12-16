@@ -12,6 +12,7 @@ import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import com.ricky.thyme.feature.telemetry.MetricScheduler;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import com.ricky.thyme.ui.Page;
+import com.ricky.thyme.ui.Shell;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Dock;
 import com.ricky.thyme.ui.widgets.Overlay;
@@ -686,19 +687,22 @@ public final class ContainerPage extends Page {
     private void drawFooter(TextGraphics graphics, int width, int y) {
         graphics.setForegroundColor(Theme.hairline());
         graphics.drawLine(0, y, width - 1, y, Theme.H);
-        Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 1);
+        if (!Shell.isTouchMode())
+            Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 1);
 
         String hints;
         if (pendingAction != null)
             hints = "y confirm  n cancel  Esc close";
-        else if (details)
-            hints = readOnly
-                    ? "←/→ container  ↑↓ select/expand log  read-only  Esc close"
-                    : "←/→ container  ↑↓ select/expand log  a start  s stop  r restart  Esc close";
         else if (filtering)
             hints = "Filter: " + filterQuery + "_   (Enter apply · Esc cancel)";
         else if (!filterQuery.isEmpty())
             hints = "Filter: " + filterQuery + "   (/ edit · Esc clear)   ↑↓ select  Enter details";
+        else if (Shell.isTouchMode())
+            return;
+        else if (details)
+            hints = readOnly
+                    ? "←/→ container  ↑↓ select/expand log  read-only  Esc close"
+                    : "←/→ container  ↑↓ select/expand log  a start  s stop  r restart  Esc close";
         else
             hints = "←↑↓→ select  Click/Enter details  t theme  / filter  r refresh  q quit";
         int hintsX = Math.max(1, width - hints.length() - 1);

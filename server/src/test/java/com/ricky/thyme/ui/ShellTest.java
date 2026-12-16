@@ -2,9 +2,11 @@ package com.ricky.thyme.ui;
 
 import com.googlecode.lanterna.TerminalPosition;
 import com.googlecode.lanterna.TerminalSize;
+import com.googlecode.lanterna.input.CharacterPattern;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.MouseAction;
 import com.googlecode.lanterna.input.MouseActionType;
+import java.util.List;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.Screen.RefreshType;
 import com.googlecode.lanterna.screen.TerminalScreen;
@@ -286,5 +288,39 @@ class ShellTest {
         assertNull(Shell.parseSttySize(""));
         assertNull(Shell.parseSttySize(null));
         assertNull(Shell.parseSttySize("invalid"));
+    }
+
+    @Test
+    void touchModeFlagTogglesAndResetsCleanly() {
+        assertFalse(Shell.isTouchMode());
+        try {
+            Shell.setTouchMode(true);
+            assertTrue(Shell.isTouchMode());
+        } finally {
+            Shell.setTouchMode(false);
+        }
+        assertFalse(Shell.isTouchMode());
+    }
+
+    @Test
+    void sgrMousePatternDecodesHighColumnClicks() {
+        Shell.SgrMouseCharacterPattern pattern = new Shell.SgrMouseCharacterPattern();
+        List<Character> downSeq = "\u001b[<0;115;6M".chars().mapToObj(c -> (char) c).toList();
+        CharacterPattern.Matching downMatch = pattern.match(downSeq);
+        assertTrue(downMatch != null && downMatch.fullMatch instanceof MouseAction);
+        MouseAction down = (MouseAction) downMatch.fullMatch;
+        assertEquals(MouseActionType.CLICK_DOWN, down.getActionType());
+        assertEquals(1, down.getButton());
+        assertEquals(new TerminalPosition(114, 5), down.getPosition());
+
+        List<Character> upSeq = "\u001b[<0;115;6m".chars().mapToObj(c -> (char) c).toList();
+        CharacterPattern.Matching upMatch = pattern.match(upSeq);
+        assertTrue(upMatch != null && upMatch.fullMatch instanceof MouseAction);
+        MouseAction up = (MouseAction) upMatch.fullMatch;
+        assertEquals(MouseActionType.CLICK_RELEASE, up.getActionType());
+        assertEquals(new TerminalPosition(114, 5), up.getPosition());
+
+        List<Character> partial = "\u001b[<0;115".chars().mapToObj(c -> (char) c).toList();
+        assertEquals(CharacterPattern.Matching.NOT_YET, pattern.match(partial));
     }
 }

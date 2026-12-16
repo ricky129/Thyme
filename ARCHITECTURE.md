@@ -30,7 +30,7 @@ These are different programs, artifacts, and JVM processes. Only the server arti
 When deployed with `deploy-web.sh`, the same `thyme-server-runtime` image also runs in the browser via `ttyd` managed by `systemd --user`:
 
 1. `deploy-web.sh` installs a `systemd --user` unit (`thyme-ttyd.service`) on the monitored host (and auto-installs `ttyd` in `~/.local/bin/ttyd` if missing).
-2. `ttyd` listens on `web.bind:web.port` (defaulting `web.bind` to `deploy.host` when it is a private/Tailscale IP, or `127.0.0.1` otherwise) and launches an independent `ServerMain` PTY per browser tab (with `--read-only` unless `web.writable=true`).
+2. `ttyd` listens on `web.bind:web.port` (defaulting `web.bind` to `0.0.0.0` so it is reachable from both LAN and Tailscale, and `web.port` to `7681`) and launches an independent `ServerMain` PTY per browser tab (with `--read-only` unless `web.writable=true`).
 3. Each browser tab and SSH session has its own independent view, terminal size, and lifecycle (using 0 resources when closed).
 
 ## Build modules and JPMS

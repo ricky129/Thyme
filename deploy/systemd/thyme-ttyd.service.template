@@ -5,7 +5,7 @@ After=network-online.target
 [Service]
 Type=simple
 Environment=LC_ALL=C.UTF-8
-ExecStart=__TTYD_BIN__ -W __TTYD_INDEX_FLAG__-p __WEB_PORT__ -i __WEB_BIND__ -t titleFixed=Thyme -t disableLeaveAlert=true -t fontSize=14 -t "fontFamily=JetBrains Mono, monospace" -t 'theme={"background":"__WEB_THEME_BG__"}' /usr/bin/env LC_ALL=C.UTF-8 COLORTERM=truecolor THYME_HOST_ROOT=/ THYME_THEME=__THYME_THEME__ __REMOTE_DIR__/thyme-server-runtime/bin/java --enable-native-access=com.sun.jna -m com.ricky.thyme.server/com.ricky.thyme.server.ServerMain__SERVER_ARGS__
+ExecStart=__TTYD_BIN__ -W -a __TTYD_INDEX_FLAG__-p __WEB_PORT__ __TTYD_BIND_FLAG__-t titleFixed=Thyme -t disableLeaveAlert=true -t scrollback=0 -t fontSize=16 -t "fontFamily=JetBrains Mono, monospace" -t 'theme={"background":"__WEB_THEME_BG__"}' /usr/bin/env LC_ALL=C.UTF-8 COLORTERM=truecolor THYME_HOST_ROOT=/ THYME_THEME=__THYME_THEME__ __REMOTE_DIR__/thyme-server-runtime/bin/java --enable-native-access=com.sun.jna -m com.ricky.thyme.server/com.ricky.thyme.server.ServerMain__SERVER_ARGS__
 Restart=on-failure
 RestartSec=3
 

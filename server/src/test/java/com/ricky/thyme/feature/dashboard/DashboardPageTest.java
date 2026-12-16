@@ -259,7 +259,7 @@ class DashboardPageTest {
             page.render(screen.newTextGraphics(), size);
         }
 
-        for (DashboardOverviewRenderer.TileRect tile : DashboardOverviewRenderer.computeTiles(size, 7)) {
+        for (DashboardOverviewRenderer.TileRect tile : DashboardOverviewRenderer.computeTiles(size, 7, false)) {
             page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                     new TerminalPosition(tile.x() + 2, tile.y() + 2)));
             assertTrue(page.testShowingDetails());
@@ -546,6 +546,44 @@ class DashboardPageTest {
         assertEquals(6.0, series.decoder().current(range), 0.01);
         assertEquals(244.0, series.pcieTxKib().current(range), 0.01);
         assertEquals(585.0, series.pcieRxKib().current(range), 0.01);
+    }
+
+    @Test
+    void xKeyTogglesFailedEventsSidebarVisibilityAndClearsFocus() throws IOException {
+        DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
+        page.testEventLog().add(new EventLogBuffer.Event(
+                java.time.Instant.parse("2026-01-01T12:00:00Z"),
+                EventLogBuffer.Severity.CRITICAL, "Service docker.service failed"));
+        TerminalSize wide = new TerminalSize(120, 35);
+        DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(terminal)) {
+            screen.startScreen();
+            page.render(screen.newTextGraphics(), wide);
+            assertFalse(page.testEventsSidebarHidden());
+
+            page.handleKey(new KeyStroke(KeyType.ArrowRight));
+            page.handleKey(new KeyStroke(KeyType.ArrowRight));
+            assertTrue(page.testEventsFocused());
+
+            page.handleKey(new KeyStroke('x', false, false));
+            assertTrue(page.testEventsSidebarHidden());
+            assertFalse(page.testEventsFocused());
+
+            page.handleKey(new KeyStroke('x', false, false));
+            assertFalse(page.testEventsSidebarHidden());
+        }
+
+        // With 0 events (or narrow terminal), 'x' toggles the Events overlay instead of doing nothing.
+        DashboardPage emptyPage = DashboardPage.testCreate(null, null, null, null, null, null);
+        DefaultVirtualTerminal emptyTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(emptyTerm)) {
+            screen.startScreen();
+            emptyPage.render(screen.newTextGraphics(), wide);
+        }
+        emptyPage.handleKey(new KeyStroke('x', false, false));
+        assertTrue(emptyPage.testEventsOpen());
+        emptyPage.handleKey(new KeyStroke('x', false, false));
+        assertFalse(emptyPage.testEventsOpen());
     }
 
     private static RDiskSnapshot diskWithFilesystems() {

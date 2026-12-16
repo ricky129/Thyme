@@ -25,6 +25,7 @@ import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import com.ricky.thyme.ui.Page;
+import com.ricky.thyme.ui.Shell;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -67,6 +68,7 @@ public final class DashboardPage extends Page {
     private final AtomicBoolean details = new AtomicBoolean();
     private final AtomicBoolean eventsFocused = new AtomicBoolean();
     private final AtomicBoolean eventsOpen = new AtomicBoolean();
+    private final AtomicBoolean eventsSidebarHidden = new AtomicBoolean();
     private final AtomicInteger selectedEventIndex = new AtomicInteger();
     private final AtomicReference<TimeSeriesBuffer.Range> detailRange
             = new AtomicReference<>(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
@@ -207,6 +209,7 @@ public final class DashboardPage extends Page {
                 "  ←↑↓→ / hjkl   Select collage panel or Events sidebar",
                 "  Enter / Click Open detail overlay for panel or Events",
                 "  e             Open Events overlay (any terminal size)",
+                "  x             Hide / show Failed events sidebar",
                 "  /             Filter events in event log",
                 "  r             Refresh metrics now",
                 "  1..2 / Tab    Switch to another page"
@@ -301,6 +304,20 @@ public final class DashboardPage extends Page {
             else if (ch == 'e' && !details.get()) {
                 eventsOpen.set(true);
                 selectedEventIndex.set(0);
+            } else if (ch == 'x' && !details.get()) {
+                TerminalSize size = lastRenderSize.get();
+                boolean sidebarPossible = size != null
+                        && DashboardOverviewRenderer.computeEventsRect(size, true) != null
+                        && telemetry.eventLog().size() > 0;
+                if (sidebarPossible) {
+                    boolean hidden = !eventsSidebarHidden.get();
+                    eventsSidebarHidden.set(hidden);
+                    if (hidden)
+                        eventsFocused.set(false);
+                } else {
+                    eventsOpen.set(true);
+                    selectedEventIndex.set(0);
+                }
             } else if (ch == '/' && !details.get())
                 filteringEvents = true;
         }
@@ -324,9 +341,13 @@ public final class DashboardPage extends Page {
         moveLinearCard(-1);
     }
 
+    private boolean shouldShowEventsSidebar() {
+        return !eventsSidebarHidden.get() && telemetry.eventLog().size() > 0;
+    }
+
     private boolean isEventsSidebarVisible() {
         TerminalSize size = lastRenderSize.get();
-        return size != null && DashboardOverviewRenderer.computeEventsRect(size) != null;
+        return size != null && DashboardOverviewRenderer.computeEventsRect(size, shouldShowEventsSidebar()) != null;
     }
 
     private boolean isRightEdgeCard(int cardIndex) {
@@ -360,9 +381,13 @@ public final class DashboardPage extends Page {
         else if (key.getKeyType() == KeyType.End) {
             int max = Math.max(0, filteredEventCount() - 1);
             selectedEventIndex.set(max);
-        } else if (key.getKeyType() == KeyType.Character && key.getCharacter() != null
-                && key.getCharacter() == '/')
-            filteringEvents = true;
+        } else if (key.getKeyType() == KeyType.Character && key.getCharacter() != null) {
+            char ch = Character.toLowerCase(key.getCharacter());
+            if (ch == '/')
+                filteringEvents = true;
+            else if (ch == 'x')
+                eventsOpen.set(false);
+        }
     }
 
     private void scrollEventSelection(int delta) {
@@ -386,21 +411,39 @@ public final class DashboardPage extends Page {
         if (size == null || pos == null)
             return;
         if (eventsOpen.get()) {
+            EventsOverlayRenderer.ControlHit hit = EventsOverlayRenderer.hitTestControl(
+                    size, !eventFilterQuery.isEmpty(), pos.getColumn(), pos.getRow());
+            if (hit == EventsOverlayRenderer.ControlHit.FILTER) {
+                filteringEvents = true;
+                if (Shell.isTouchMode()) {
+                    System.out.print("\u001b]99;filter\u0007");
+                    System.out.flush();
+                }
+                return;
+            }
+            if (hit == EventsOverlayRenderer.ControlHit.CLEAR) {
+                eventFilterQuery = "";
+                filteringEvents = false;
+                selectedEventIndex.set(0);
+                return;
+            }
             DashboardOverviewRenderer.OverlayRect overlay = DashboardOverviewRenderer.computeOverlayRect(size);
-            if (overlay == null || !overlay.contains(pos.getColumn(), pos.getRow()) || pos.getRow() == overlay.y()) {
+            if (overlay == null || !overlay.contains(pos.getColumn(), pos.getRow())
+                    || (!Shell.isTouchMode() && pos.getRow() == overlay.y())) {
                 eventsOpen.set(false);
                 filteringEvents = false;
             }
             return;
         }
         if (!details.get()) {
-            if (DashboardOverviewRenderer.hitTestEvents(size, pos.getColumn(), pos.getRow())) {
+            boolean showEvents = shouldShowEventsSidebar();
+            if (DashboardOverviewRenderer.hitTestEvents(size, pos.getColumn(), pos.getRow(), showEvents)) {
                 eventsFocused.set(true);
                 eventsOpen.set(true);
                 selectedEventIndex.set(0);
                 return;
             }
-            int tile = DashboardOverviewRenderer.hitTestTile(size, cardCount(), pos.getColumn(), pos.getRow());
+            int tile = DashboardOverviewRenderer.hitTestTile(size, cardCount(), pos.getColumn(), pos.getRow(), showEvents);
             if (tile >= 0) {
                 eventsFocused.set(false);
                 selectedCard.set(tile);
@@ -410,8 +453,20 @@ public final class DashboardPage extends Page {
             }
             return;
         }
+        DashboardOverviewRenderer.DrillInControlHit controlHit =
+                DashboardOverviewRenderer.hitTestDrillInControl(size, currentCard(), pos.getColumn(), pos.getRow());
+        if (controlHit != null) {
+            switch (controlHit) {
+                case DashboardOverviewRenderer.RangeHit(var r) -> detailRange.set(r);
+                case DashboardOverviewRenderer.CpuModeHit(var pc) -> perCore.set(pc);
+                case DashboardOverviewRenderer.DiskModeHit(var m) -> filesystemIoMode.set(m);
+            }
+            detailCursor.set(-1);
+            return;
+        }
         DashboardOverviewRenderer.OverlayRect overlay = DashboardOverviewRenderer.computeOverlayRect(size);
-        if (overlay == null || !overlay.contains(pos.getColumn(), pos.getRow()) || pos.getRow() == overlay.y())
+        if (overlay == null || !overlay.contains(pos.getColumn(), pos.getRow())
+                || (!com.ricky.thyme.ui.Shell.isTouchMode() && pos.getRow() == overlay.y()))
             details.set(false);
     }
 
@@ -740,6 +795,10 @@ public final class DashboardPage extends Page {
         return filesystemIoMode.get() == DashboardOverviewRenderer.FilesystemIoMode.WRITE;
     }
 
+    boolean testEventsSidebarHidden() {
+        return eventsSidebarHidden.get();
+    }
+
     int testSelectedFilesystem() {
         return selectedFilesystem.get();
     }
@@ -756,7 +815,7 @@ public final class DashboardPage extends Page {
     @Override
     public void render(TextGraphics graphics, TerminalSize size) {
         lastRenderSize.set(size);
-        if (DashboardOverviewRenderer.computeEventsRect(size) == null)
+        if (DashboardOverviewRenderer.computeEventsRect(size, shouldShowEventsSidebar()) == null)
             eventsFocused.set(false);
         List<AtomicInteger> cursors = syncedCoreCursors();
         DashboardOverviewRenderer.draw(graphics, size, telemetry.snapshot(),
@@ -768,7 +827,7 @@ public final class DashboardPage extends Page {
                 cursors.stream().mapToInt(AtomicInteger::get).toArray(),
                 telemetry.filesystemSeries(), filesystemIoMode.get(), filteringEvents, eventFilterQuery,
                 selectedFilesystem.get(), eventsFocused.get(), eventsOpen.get(),
-                selectedEventIndex.get());
+                selectedEventIndex.get(), eventsSidebarHidden.get());
     }
 
     private static boolean isRightKey(KeyStroke key) {

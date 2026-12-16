@@ -13,8 +13,8 @@ deploy.remote_dir=~/docker/thyme
 # server.tailscale=http://your-server.example:7000
 
 # Web TUI (deploy-web.sh)
-# web.bind defaults to deploy.host when it is a private/Tailscale IP, otherwise 127.0.0.1.
-# web.bind=127.0.0.1
+# web.bind defaults to 0.0.0.0 (reachable from LAN and Tailscale); set 127.0.0.1 for local-only.
+# web.bind=0.0.0.0
 # web.port=7681
 # web.writable=false
 # web.theme=warm (warm | thyme | quiet)

@@ -10,6 +10,7 @@ import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
+import com.ricky.thyme.ui.Shell;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Dock;
 import com.ricky.thyme.ui.widgets.LineChart;
@@ -114,7 +115,11 @@ public final class DashboardOverviewRenderer {
     }
 
     static EventsRect computeEventsRect(TerminalSize size) {
-        if (size == null || size.getColumns() < 120 || size.getRows() < 15)
+        return computeEventsRect(size, true);
+    }
+
+    static EventsRect computeEventsRect(TerminalSize size, boolean showEvents) {
+        if (!showEvents || size == null || size.getColumns() < 120 || size.getRows() < 15)
             return null;
         int width = size.getColumns();
         int height = size.getRows();
@@ -127,7 +132,11 @@ public final class DashboardOverviewRenderer {
     }
 
     static boolean hitTestEvents(TerminalSize size, int col, int row) {
-        EventsRect rect = computeEventsRect(size);
+        return hitTestEvents(size, col, row, true);
+    }
+
+    static boolean hitTestEvents(TerminalSize size, int col, int row, boolean showEvents) {
+        EventsRect rect = computeEventsRect(size, showEvents);
         return rect != null && rect.contains(col, row);
     }
 
@@ -136,6 +145,10 @@ public final class DashboardOverviewRenderer {
     }
 
     static List<TileRect> computeTiles(TerminalSize size, int cardCount) {
+        return computeTiles(size, cardCount, true);
+    }
+
+    static List<TileRect> computeTiles(TerminalSize size, int cardCount, boolean showEvents) {
         if (size == null || size.getColumns() < 48 || size.getRows() < 15)
             return List.of();
         int width = size.getColumns();
@@ -143,9 +156,9 @@ public final class DashboardOverviewRenderer {
         int contentY = 2;
         int footerY = height - 1;
         int contentHeight = footerY - contentY;
-        boolean showEvents = width >= 120;
-        int eventsWidth = showEvents ? slimEventsWidth(width) : 0;
-        int collageWidth = showEvents ? width - eventsWidth - 1 : width;
+        boolean eventsVisible = showEvents && width >= 120;
+        int eventsWidth = eventsVisible ? slimEventsWidth(width) : 0;
+        int collageWidth = eventsVisible ? width - eventsWidth - 1 : width;
         int colGap = 1;
         int leftWidth = (collageWidth - colGap) / 2;
         int rightX = leftWidth + colGap;
@@ -187,7 +200,11 @@ public final class DashboardOverviewRenderer {
     }
 
     static int hitTestTile(TerminalSize size, int cardCount, int col, int row) {
-        for (TileRect tile : computeTiles(size, cardCount)) {
+        return hitTestTile(size, cardCount, col, row, true);
+    }
+
+    static int hitTestTile(TerminalSize size, int cardCount, int col, int row, boolean showEvents) {
+        for (TileRect tile : computeTiles(size, cardCount, showEvents)) {
             if (tile.contains(col, row))
                 return tile.cardIndex();
         }
@@ -235,7 +252,7 @@ public final class DashboardOverviewRenderer {
         drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, new TimeSeriesBuffer(), RGpuSeries.ofUtilization(gpuHistory),
                 diskIoHistory, eventLog, error,
-                selectedCard, List.of(), List.of(), "", false);
+                selectedCard, List.of(), "", false, false);
         if (details) {
             drawDetail(graphics, width, footerY, snapshot, cpuHistory, memoryHistory,
                     networkRxHistory, new TimeSeriesBuffer(),
@@ -250,8 +267,8 @@ public final class DashboardOverviewRenderer {
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             RGpuSeries gpuSeries, TimeSeriesBuffer diskIoHistory,
             EventLogBuffer eventLog, String error, int selectedCard,
-            List<TimeSeriesBuffer> coreHistories,
-            List<RFilesystemSeries> filesystems, String eventFilter, boolean eventsFocused) {
+            List<RFilesystemSeries> filesystems, String eventFilter, boolean eventsFocused,
+            boolean eventsSidebarHidden) {
         cpuHistory = safeHistory(cpuHistory);
         memoryHistory = safeHistory(memoryHistory);
         swapHistory = safeHistory(swapHistory);
@@ -259,18 +276,18 @@ public final class DashboardOverviewRenderer {
         networkTxHistory = safeHistory(networkTxHistory);
         gpuSeries = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
         diskIoHistory = safeHistory(diskIoHistory);
-        coreHistories = coreHistories == null ? List.of() : coreHistories;
         filesystems = filesystems == null ? List.of() : filesystems;
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
+        boolean showEvents = !eventsSidebarHidden && eventLog.size() > 0;
         List<ROverviewCard> cards = ROverviewCard.cards(snapshot);
         int clampedSelected = Math.max(0, Math.min(selectedCard, cards.size() - 1));
-        for (TileRect tile : computeTiles(size, cards.size())) {
+        for (TileRect tile : computeTiles(size, cards.size(), showEvents)) {
             ROverviewCard card = cards.get(tile.cardIndex());
             drawCollageTile(graphics, tile, card, snapshot, cpuHistory, memoryHistory, swapHistory,
-                    networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, coreHistories,
+                    networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory,
                     filesystems, error, !eventsFocused && tile.cardIndex() == clampedSelected);
         }
-        EventsRect eventsRect = computeEventsRect(size);
+        EventsRect eventsRect = computeEventsRect(size, showEvents);
         if (eventsRect != null)
             drawEvents(graphics, eventsRect.x(), eventsRect.y(), eventsRect.width(), eventsRect.height(),
                     eventLog, eventFilter, eventsFocused);
@@ -452,6 +469,27 @@ public final class DashboardOverviewRenderer {
             FilesystemIoMode filesystemIoMode, boolean filteringEvents, String eventFilter,
             int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
             int selectedEventIndex) {
+        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory, networkRxHistory,
+                networkTxHistory, gpuSeries, diskIoHistory, eventLog, error, selectedCard, details,
+                range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
+                filesystems, filesystemIoMode, filteringEvents, eventFilter, selectedFilesystem,
+                eventsFocused, eventsOpen, selectedEventIndex, false);
+    }
+
+    /**
+     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with explicit sidebar toggle.
+     */
+    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
+            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
+            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
+            RGpuSeries gpuSeries,
+            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
+            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
+            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
+            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
+            FilesystemIoMode filesystemIoMode, boolean filteringEvents, String eventFilter,
+            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
+            int selectedEventIndex, boolean eventsSidebarHidden) {
         filesystems = filesystems == null ? List.of() : filesystems;
         eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
         gpuSeries = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
@@ -470,7 +508,7 @@ public final class DashboardOverviewRenderer {
         drawFooter(graphics, width, height - 1, filteringEvents && !eventsOpen, eventFilter);
         drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
                 networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, eventLog, error,
-                selectedCard, coreHistories, filesystems, eventFilter, eventsFocused);
+                selectedCard, filesystems, eventFilter, eventsFocused, eventsSidebarHidden);
         if (eventsOpen)
             EventsOverlayRenderer.draw(graphics, width, height, eventLog, filteringEvents,
                     eventFilter, selectedEventIndex);
@@ -521,18 +559,18 @@ public final class DashboardOverviewRenderer {
         // overview residue (panel borders) showing outside the overlay rect.
         int fillHeight = fullWidth ? height - y : overlayHeight;
         graphics.fillRectangle(new TerminalPosition(x, y), new TerminalSize(overlayWidth, fillHeight), ' ');
-        Panel.draw(graphics, x, y, overlayWidth, overlayHeight, label + "  ·  Esc close");
+        Panel.draw(graphics, x, y, overlayWidth, overlayHeight,
+                Shell.isTouchMode() ? label : label + "  ·  Esc close");
         int innerX = x + 2;
         int innerW = overlayWidth - 4;
         TimeSeriesBuffer history = historyForCard(selectedCard, cpuHistory, memoryHistory,
                 networkRxHistory, gpuHistory, diskIoHistory);
         drawStatsBar(graphics, innerX, y + 2, innerW, snapshot, card, history,
                 networkTxHistory, selectedCard, range);
-        Theme.put(graphics, innerX, y + 3, innerW,
-                rangeTabs(range) + (selectedCard == 0
-                ? "       CPU: " + (perCore ? "Total  [Per-core]" : "[Total]  Per-core") + "  (Tab)"
-                : ""),
-                Theme.inkSecondary());
+        boolean touchMode = Shell.isTouchMode();
+        drawRangePills(graphics, innerX, y + 3, innerW, range);
+        if (selectedCard == 0)
+            drawCpuModeTabs(graphics, innerX, y + 3, innerW, perCore, touchMode);
         if (perCore && card.kind() == ROverviewCard.Kind.CPU) {
             int chartY = y + 4;
             boolean compact = overlayHeight < 20;
@@ -540,10 +578,8 @@ public final class DashboardOverviewRenderer {
             if (compact)
                 gridHeight = Math.max(1, overlayHeight - 5);
             String coverage = cpuHistory.coverageNote(range);
-            if (coverage != null)
-                Theme.put(graphics, innerX, y + 3, innerW,
-                        rangeTabs(range) + "  " + coverage + "  "
-                        + (perCore ? "CPU: Total  [Per-core]  (Tab)" : ""), Theme.inkSecondary());
+            if (coverage != null && innerW >= 58)
+                Theme.put(graphics, innerX + 17, y + 3, Math.max(0, innerW - 44), coverage, Theme.inkMuted());
             List<RCpuSnapshot.Core> cores = snapshot == null || snapshot.cpu() == null
                     ? List.of() : snapshot.cpu().cores();
             drawPerCoreGrid(graphics, innerX, chartY, innerW, gridHeight,
@@ -557,11 +593,12 @@ public final class DashboardOverviewRenderer {
             }
             if (!compact)
                 drawDetailSummary(graphics, snapshot, selectedCard, innerX, detailY, innerW, true, selectedCore);
-            Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
-                    footerHint(innerW,
-                            "↑↓ core   ←/→ drill-in   h/l cursor   [ ] range   Tab total/per-core   Esc close",
-                            "↑↓ core  ←/→ drill  [ ]  Tab  Esc"),
-                    Theme.inkMuted());
+            if (!touchMode)
+                Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
+                        footerHint(innerW,
+                                "↑↓ core   ←/→ drill-in   h/l cursor   [ ] range   Tab total/per-core   Esc close",
+                                "↑↓ core  ←/→ drill  [ ]  Tab  Esc"),
+                        Theme.inkMuted());
             return;
         }
         boolean compact = overlayHeight < 20;
@@ -613,11 +650,12 @@ public final class DashboardOverviewRenderer {
             detailY += 4;
         }
         drawDetailSummary(graphics, snapshot, selectedCard, innerX, detailY, innerW, perCore, selectedCore);
-        Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
-                footerHint(innerW,
-                        "←/→ drill-in   h/l cursor   [ ] range   e explain   Esc close",
-                        "←/→ drill  h/l cur  [ ] range  e  Esc"),
-                Theme.inkMuted());
+        if (!touchMode)
+            Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
+                    footerHint(innerW,
+                            "←/→ drill-in   h/l cursor   [ ] range   e explain   Esc close",
+                            "←/→ drill  h/l cur  [ ] range  e  Esc"),
+                    Theme.inkMuted());
     }
 
     /**
@@ -758,21 +796,24 @@ public final class DashboardOverviewRenderer {
         graphics.fillRectangle(new TerminalPosition(x, y), new TerminalSize(overlayWidth, fillHeight), ' ');
         int innerX = x + 2;
         int innerW = overlayWidth - 4;
+        boolean touchMode = Shell.isTouchMode();
         if (filesystems == null || filesystems.isEmpty()) {
             Panel.draw(graphics, x, y, overlayWidth, overlayHeight,
-                    heading + "  ·  " + card.detailLabel() + "  ·  Esc close");
+                    heading + "  ·  " + card.detailLabel() + (touchMode ? "" : "  ·  Esc close"));
             Theme.put(graphics, innerX, y + 2, innerW,
                     "Filesystem " + card.detailLabel() + " is no longer available", Theme.inkMuted());
-            Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
-                    "Esc close", Theme.inkMuted());
+            if (!touchMode)
+                Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
+                        "Esc close", Theme.inkMuted());
             return;
         }
         int fsIndex = resolveFilesystemIndex(filesystems, card.mountPoint(), selectedFilesystem);
         RFilesystemSeries filesystem = filesystems.get(fsIndex);
         boolean multiFs = filesystems.size() > 1;
+        String suffix = touchMode ? "" : "  ·  Esc close";
         String title = multiFs
-                ? heading + "  ·  " + filesystem.mountPoint() + " (" + (fsIndex + 1) + "/" + filesystems.size() + ")  ·  Esc close"
-                : heading + "  ·  " + filesystem.mountPoint() + "  ·  Esc close";
+                ? heading + "  ·  " + filesystem.mountPoint() + " (" + (fsIndex + 1) + "/" + filesystems.size() + ")" + suffix
+                : heading + "  ·  " + filesystem.mountPoint() + suffix;
         Panel.draw(graphics, x, y, overlayWidth, overlayHeight, title);
         int statCol = innerX;
         int statLimit = innerX + innerW;
@@ -790,18 +831,15 @@ public final class DashboardOverviewRenderer {
                 ? filesystem.writeHistory() : filesystem.readHistory();
         String coverage = primaryHistory.coverageNote(range);
         boolean compact = overlayHeight < 20;
-        String modeTabs = switch (mode) {
-            case BOTH -> "[Both] Read Write";
-            case READ -> "Both [Read] Write";
-            case WRITE -> "Both Read [Write]";
-        };
-        String baseControls = rangeTabs(range)
-                + (compact && coverage != null ? "  " + coverage : "")
-                + "   I/O: " + modeTabs + " (Tab)";
-        String controls = multiFs
-                ? appendFilesystemSelector(baseControls, filesystems, fsIndex, innerW)
-                : baseControls;
-        Theme.put(graphics, innerX, y + 3, innerW, controls, Theme.inkSecondary());
+        drawRangePills(graphics, innerX, y + 3, innerW, range);
+        drawDiskModeTabs(graphics, innerX, y + 3, innerW, mode, touchMode);
+        if (multiFs && innerW >= 68) {
+            String selector = appendFilesystemSelector("", filesystems, fsIndex, Math.max(0, innerW - 48)).trim();
+            if (!selector.isEmpty())
+                Theme.put(graphics, innerX + 17, y + 3, Math.max(0, innerW - 48), selector, Theme.inkMuted());
+        } else if (compact && coverage != null && innerW >= 58) {
+            Theme.put(graphics, innerX + 17, y + 3, Math.max(0, innerW - 48), coverage, Theme.inkMuted());
+        }
         int chartY = y + 4;
         int chartHeight = compact
                 ? Math.max(3, overlayHeight - 5)
@@ -870,15 +908,16 @@ public final class DashboardOverviewRenderer {
         if (!compact && detailY < y + overlayHeight - 1)
             Theme.put(graphics, innerX, detailY, innerW,
                     filesystemSummary(filesystem), Theme.inkSecondary());
-        Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
-                multiFs
-                        ? footerHint(innerW,
-                                "←/→ drill-in   ↑↓ disk   Tab both/read/write   h/l cursor   [ ] range   e explain   Esc close",
-                                "←/→ drill  ↑↓ disk  Tab I/O  Esc")
-                        : footerHint(innerW,
-                                "←/→ drill-in   Tab both/read/write   h/l cursor   [ ] range   e explain   Esc close",
-                                "←/→ drill  Tab I/O  h/l cur  Esc"),
-                Theme.inkMuted());
+        if (!touchMode)
+            Theme.put(graphics, innerX, y + overlayHeight - 1, innerW,
+                    multiFs
+                            ? footerHint(innerW,
+                                    "←/→ drill-in   ↑↓ disk   Tab both/read/write   h/l cursor   [ ] range   e explain   Esc close",
+                                    "←/→ drill  ↑↓ disk  Tab I/O  Esc")
+                            : footerHint(innerW,
+                                    "←/→ drill-in   Tab both/read/write   h/l cursor   [ ] range   e explain   Esc close",
+                                    "←/→ drill  Tab I/O  h/l cur  Esc"),
+                    Theme.inkMuted());
     }
 
     private static int resolveFilesystemIndex(List<RFilesystemSeries> filesystems,
@@ -1216,6 +1255,110 @@ public final class DashboardOverviewRenderer {
         };
     }
 
+    sealed interface DrillInControlHit permits RangeHit, CpuModeHit, DiskModeHit {
+    }
+
+    record RangeHit(TimeSeriesBuffer.Range range) implements DrillInControlHit {
+    }
+
+    record CpuModeHit(boolean perCore) implements DrillInControlHit {
+    }
+
+    record DiskModeHit(FilesystemIoMode mode) implements DrillInControlHit {
+    }
+
+    static int drawRangePills(TextGraphics graphics, int x, int y, int maxWidth, TimeSeriesBuffer.Range active) {
+        int limit = x + maxWidth;
+        int col = putColored(graphics, x, y, limit,
+                active == TimeSeriesBuffer.Range.FIFTEEN_MINUTES ? "[15M]" : " 15M ",
+                active == TimeSeriesBuffer.Range.FIFTEEN_MINUTES ? Theme.accent() : Theme.inkMuted(),
+                active == TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
+        col = putColored(graphics, col + 1, y, limit,
+                active == TimeSeriesBuffer.Range.ONE_HOUR ? "[1H]" : " 1H ",
+                active == TimeSeriesBuffer.Range.ONE_HOUR ? Theme.accent() : Theme.inkMuted(),
+                active == TimeSeriesBuffer.Range.ONE_HOUR);
+        putColored(graphics, col + 1, y, limit,
+                active == TimeSeriesBuffer.Range.SIX_HOURS ? "[6H]" : " 6H ",
+                active == TimeSeriesBuffer.Range.SIX_HOURS ? Theme.accent() : Theme.inkMuted(),
+                active == TimeSeriesBuffer.Range.SIX_HOURS);
+        return 15;
+    }
+
+    static int cpuTabsStartX(int innerX, int innerW, boolean touchMode) {
+        int tabsWidth = touchMode ? 24 : 31;
+        return Math.max(innerX + 18, innerX + innerW - tabsWidth);
+    }
+
+    static void drawCpuModeTabs(TextGraphics graphics, int innerX, int y, int innerW,
+            boolean perCore, boolean touchMode) {
+        int limit = innerX + innerW;
+        int col = cpuTabsStartX(innerX, innerW, touchMode);
+        col = putColored(graphics, col, y, limit, "CPU: ", Theme.inkMuted(), false);
+        col = putColored(graphics, col, y, limit, perCore ? " Total " : "[Total]",
+                perCore ? Theme.inkMuted() : Theme.accent(), !perCore);
+        col = putColored(graphics, col + 2, y, limit, perCore ? "[Per-core]" : "Per-core",
+                perCore ? Theme.accent() : Theme.inkMuted(), perCore);
+        if (!touchMode)
+            putColored(graphics, col + 2, y, limit, "(Tab)", Theme.inkMuted(), false);
+    }
+
+    static int diskTabsStartX(int innerX, int innerW, boolean touchMode) {
+        int tabsWidth = touchMode ? 23 : 29;
+        return Math.max(innerX + 18, innerX + innerW - tabsWidth);
+    }
+
+    static void drawDiskModeTabs(TextGraphics graphics, int innerX, int y, int innerW,
+            FilesystemIoMode mode, boolean touchMode) {
+        int limit = innerX + innerW;
+        int col = diskTabsStartX(innerX, innerW, touchMode);
+        col = putColored(graphics, col, y, limit, "I/O: ", Theme.inkMuted(), false);
+        col = putColored(graphics, col, y, limit, mode == FilesystemIoMode.BOTH ? "[Both]" : "Both",
+                mode == FilesystemIoMode.BOTH ? Theme.accent() : Theme.inkMuted(), mode == FilesystemIoMode.BOTH);
+        col = putColored(graphics, col + 1, y, limit, mode == FilesystemIoMode.READ ? "[Read]" : "Read",
+                mode == FilesystemIoMode.READ ? Theme.accent() : Theme.inkMuted(), mode == FilesystemIoMode.READ);
+        col = putColored(graphics, col + 1, y, limit, mode == FilesystemIoMode.WRITE ? "[Write]" : "Write",
+                mode == FilesystemIoMode.WRITE ? Theme.accent() : Theme.inkMuted(), mode == FilesystemIoMode.WRITE);
+        if (!touchMode)
+            putColored(graphics, col + 1, y, limit, "(Tab)", Theme.inkMuted(), false);
+    }
+
+    static DrillInControlHit hitTestDrillInControl(TerminalSize size, ROverviewCard card, int col, int row) {
+        OverlayRect rect = computeOverlayRect(size);
+        if (rect == null)
+            return null;
+        boolean touchMode = Shell.isTouchMode();
+        boolean rowMatches = touchMode
+                ? row >= rect.y() + 2 && row <= rect.y() + 4
+                : row == rect.y() + 3;
+        if (!rowMatches)
+            return null;
+        int innerX = rect.x() + 2;
+        int innerW = rect.width() - 4;
+        if (col >= innerX && col < innerX + 5)
+            return new RangeHit(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
+        if (col >= innerX + 6 && col < innerX + 10)
+            return new RangeHit(TimeSeriesBuffer.Range.ONE_HOUR);
+        if (col >= innerX + 11 && col < innerX + 15)
+            return new RangeHit(TimeSeriesBuffer.Range.SIX_HOURS);
+        if (card != null && card.kind() == ROverviewCard.Kind.CPU) {
+            int tx = cpuTabsStartX(innerX, innerW, Shell.isTouchMode());
+            if (col >= tx + 5 && col < tx + 12)
+                return new CpuModeHit(false);
+            if (col >= tx + 14 && col < tx + 24)
+                return new CpuModeHit(true);
+        }
+        if (card != null && (card.filesystem() || card.moreFilesystems())) {
+            int tx = diskTabsStartX(innerX, innerW, Shell.isTouchMode());
+            if (col >= tx + 5 && col < tx + 11)
+                return new DiskModeHit(FilesystemIoMode.BOTH);
+            if (col >= tx + 11 && col < tx + 17)
+                return new DiskModeHit(FilesystemIoMode.READ);
+            if (col >= tx + 17 && col < tx + 24)
+                return new DiskModeHit(FilesystemIoMode.WRITE);
+        }
+        return null;
+    }
+
     private static String rangeTabs(TimeSeriesBuffer.Range range) {
         return switch (range) {
             case FIFTEEN_MINUTES ->
@@ -1358,13 +1501,16 @@ public final class DashboardOverviewRenderer {
     private static void drawFooter(TextGraphics graphics, int width, int y, boolean filteringEvents, String eventFilter) {
         graphics.setForegroundColor(Theme.hairline());
         graphics.drawLine(0, y, width - 1, y, Theme.H);
-        Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 0);
+        if (!Shell.isTouchMode())
+            Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 0);
 
         String hints;
         if (filteringEvents)
             hints = "Filter events: " + (eventFilter == null ? "" : eventFilter) + "_   (Enter apply · Esc cancel)";
         else if (eventFilter != null && !eventFilter.isEmpty())
             hints = "Events: " + eventFilter + " (/ edit · Esc clear)   ←↑↓→ select  Click/Enter detail";
+        else if (Shell.isTouchMode())
+            return;
         else
             hints = footerHint(Math.max(0, width - 26),
                     "←↑↓→ select  Click/Enter detail  e events  t theme  / filter  ? help  q quit",
@@ -1404,12 +1550,12 @@ public final class DashboardOverviewRenderer {
             TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
             RGpuSeries gpuSeries,
-            TimeSeriesBuffer diskIoHistory, List<TimeSeriesBuffer> coreHistories,
+            TimeSeriesBuffer diskIoHistory,
             List<RFilesystemSeries> filesystems,
             String error, boolean selected) {
         String[] labels = timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
         if (card.kind() == ROverviewCard.Kind.CPU) {
-            DashboardTileDetails.drawCpuTile(graphics, tile, snapshot, cpuHistory, coreHistories,
+            DashboardTileDetails.drawCpuTile(graphics, tile, snapshot, cpuHistory,
                     error, selected, labels);
             return;
         }

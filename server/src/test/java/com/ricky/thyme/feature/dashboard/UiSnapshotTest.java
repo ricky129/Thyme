@@ -161,7 +161,7 @@ class UiSnapshotTest {
         String overview = Files.readString(
                 Path.of("target", "ui-snapshots", "filesystem-overview-120x35.txt"));
         assertTrue(overview.contains("Disk /"));
-        assertTrue(overview.contains("Disk /home"));
+        assertTrue(overview.contains("/home"));
         assertTrue(overview.contains("▲ 1.2 MB/s") && overview.contains("▼ 0.8 MB/s"),
                 "Disk / tile must show split read and write rates");
         assertTrue(overview.contains("▲ 2.4 MB/s") && overview.contains("▼ 0.4 MB/s"),

@@ -1,10 +1,14 @@
 package com.ricky.thyme.ui;
 
+import com.googlecode.lanterna.TerminalPosition;
 import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.graphics.TextGraphics;
+import com.googlecode.lanterna.input.CharacterPattern;
+import com.googlecode.lanterna.input.KeyDecodingProfile;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.input.MouseAction;
+import com.googlecode.lanterna.input.MouseActionType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.DefaultTerminalFactory;
@@ -60,7 +64,16 @@ public final class Shell {
     private final PageRegistry registry;
     private final Options options;
     private final AtomicBoolean helpActive = new AtomicBoolean(false);
+    private static final AtomicBoolean TOUCH_MODE = new AtomicBoolean(false);
     private TerminalSize lastTerminalSize;
+
+    public static boolean isTouchMode() {
+        return TOUCH_MODE.get();
+    }
+
+    public static void setTouchMode(boolean touch) {
+        TOUCH_MODE.set(touch);
+    }
 
     public Shell(Page page) {
         this(PageRegistry.of(page));
@@ -169,6 +182,7 @@ public final class Shell {
         Page previous = registry.active();
         if (key instanceof MouseAction mouse) {
             if (mouse.isMouseDown() && mouse.getButton() == 1
+                    && !isTouchMode()
                     && !registry.active().capturesGlobalNavigation()
                     && lastTerminalSize != null
                     && mouse.getPosition() != null
@@ -309,6 +323,29 @@ public final class Shell {
                     StandardCharsets.UTF_8,
                     UnixLikeTerminal.CtrlCBehaviour.CTRL_C_KILLS_APPLICATION) {
                 @Override
+                protected KeyDecodingProfile getDefaultKeyDecodingProfile() {
+                    KeyDecodingProfile base = super.getDefaultKeyDecodingProfile();
+                    List<CharacterPattern> patterns = new ArrayList<>();
+                    patterns.add(new SgrMouseCharacterPattern());
+                    patterns.addAll(base.getPatterns());
+                    return () -> patterns;
+                }
+
+                @Override
+                public void enterPrivateMode() throws IOException {
+                    super.enterPrivateMode();
+                    System.out.write("\u001b[?1006h".getBytes(StandardCharsets.US_ASCII));
+                    System.out.flush();
+                }
+
+                @Override
+                public void exitPrivateMode() throws IOException {
+                    System.out.write("\u001b[?1006l".getBytes(StandardCharsets.US_ASCII));
+                    System.out.flush();
+                    super.exitPrivateMode();
+                }
+
+                @Override
                 protected TerminalSize findTerminalSize() throws IOException {
                     try {
                         TerminalSize sttySize = parseSttySize(runSTTYCommand("size"));
@@ -343,6 +380,79 @@ public final class Shell {
         } catch (NumberFormatException ignored) {
             // Unparseable stty output: caller falls back to ANSI CPR.
             return null;
+        }
+    }
+
+    static final class SgrMouseCharacterPattern implements CharacterPattern {
+        private static final int MAX_SEQUENCE_LENGTH = 32;
+
+        @Override
+        public Matching match(List<Character> seq) {
+            int size = seq.size();
+            if (size == 0 || size > MAX_SEQUENCE_LENGTH)
+                return null;
+            if (seq.get(0) != '\u001b')
+                return null;
+            if (size == 1)
+                return Matching.NOT_YET;
+            if (seq.get(1) != '[')
+                return null;
+            if (size == 2)
+                return Matching.NOT_YET;
+            if (seq.get(2) != '<')
+                return null;
+            if (size == 3)
+                return Matching.NOT_YET;
+
+            char last = seq.get(size - 1);
+            if (last != 'M' && last != 'm') {
+                for (int i = 3; i < size; i++) {
+                    char ch = seq.get(i);
+                    if ((ch < '0' || ch > '9') && ch != ';')
+                        return null;
+                }
+                return Matching.NOT_YET;
+            }
+
+            StringBuilder body = new StringBuilder(size - 4);
+            for (int i = 3; i < size - 1; i++)
+                body.append(seq.get(i));
+            String[] parts = body.toString().split(";", -1);
+            if (parts.length != 3)
+                return null;
+            try {
+                int cb = Integer.parseInt(parts[0]);
+                int cx = Integer.parseInt(parts[1]);
+                int cy = Integer.parseInt(parts[2]);
+                if (cx < 1 || cy < 1)
+                    return null;
+                int button = (cb & 3) + 1;
+                MouseActionType type;
+                if ((cb & 64) != 0) {
+                    if ((cb & 3) == 0) {
+                        type = MouseActionType.SCROLL_UP;
+                        button = 4;
+                    } else {
+                        type = MouseActionType.SCROLL_DOWN;
+                        button = 5;
+                    }
+                } else if (last == 'm') {
+                    type = MouseActionType.CLICK_RELEASE;
+                } else if ((cb & 32) != 0) {
+                    type = (cb & 3) == 3 ? MouseActionType.MOVE : MouseActionType.DRAG;
+                    if ((cb & 3) == 3)
+                        button = 0;
+                } else if ((cb & 3) == 3) {
+                    type = MouseActionType.CLICK_RELEASE;
+                    button = 0;
+                } else {
+                    type = MouseActionType.CLICK_DOWN;
+                }
+                return new Matching(new MouseAction(type, button, new TerminalPosition(cx - 1, cy - 1)));
+            } catch (NumberFormatException ignored) {
+                // Malformed SGR mouse numbers: ignore sequence.
+                return null;
+            }
         }
     }
 }

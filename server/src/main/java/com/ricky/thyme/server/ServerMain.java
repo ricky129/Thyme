@@ -71,6 +71,7 @@ public final class ServerMain {
         Path sysRoot = Path.of("/sys");
         GlobalConfig.set(GlobalConfig.OSHI_UTIL_PROC_PATH, hostRoot.resolve("proc"));
         GlobalConfig.set(GlobalConfig.OSHI_UTIL_SYS_PATH, sysRoot);
+        Shell.setTouchMode(options.touch());
 
         IViewerPresence viewerPresence = options.viewerFile() == null
                 ? IViewerPresence.ALWAYS_ACTIVE
@@ -125,12 +126,13 @@ public final class ServerMain {
         return hostRoot;
     }
 
-    record LaunchOptions(boolean shared, Path viewerFile, boolean readOnly) {
+    record LaunchOptions(boolean shared, Path viewerFile, boolean readOnly, boolean touch) {
     }
 
     static LaunchOptions parseLaunchOptions(String[] args, Function<String, String> env) {
         boolean shared = isTruthyEnv(env.apply("THYME_SHARED"));
         boolean readOnly = isTruthyEnv(env.apply("THYME_READ_ONLY"));
+        boolean touch = isTruthyEnv(env.apply("THYME_TOUCH"));
         String envViewerFile = env.apply("THYME_VIEWER_FILE");
         Path viewerFile = envViewerFile == null || envViewerFile.isBlank()
                 ? null
@@ -142,6 +144,8 @@ public final class ServerMain {
                 shared = true;
             } else if ("--read-only".equals(arg)) {
                 readOnly = true;
+            } else if ("--touch".equals(arg)) {
+                touch = true;
             } else if ("--viewer-file".equals(arg)) {
                 if (i + 1 >= args.length || args[i + 1] == null || args[i + 1].isBlank()) {
                     throw new IllegalArgumentException("Missing value for --viewer-file");
@@ -158,7 +162,7 @@ public final class ServerMain {
                 throw new IllegalArgumentException("Unknown argument: " + arg);
             }
         }
-        return new LaunchOptions(shared, viewerFile, readOnly);
+        return new LaunchOptions(shared, viewerFile, readOnly, touch);
     }
 
     private static boolean isTruthyEnv(String value) {

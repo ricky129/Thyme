@@ -8,6 +8,7 @@ import com.ricky.thyme.feature.cpu.RCpuSnapshot;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
+import com.ricky.thyme.ui.Shell;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Gauge;
 import com.ricky.thyme.ui.widgets.LineChart;
@@ -35,7 +36,6 @@ final class DashboardTileDetails {
             DashboardOverviewRenderer.TileRect tile,
             RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory,
-            List<TimeSeriesBuffer> coreHistories,
             String error,
             boolean selected,
             String[] timeLabels) {
@@ -74,23 +74,14 @@ final class DashboardTileDetails {
             return;
         }
 
-        List<RCpuSnapshot.Core> cores = cpu.cores();
-        if (ih <= 2) {
-            if (!cores.isEmpty())
-                drawTinyPerCoreRows(graphics, ix, iy, iw, ih, cores, coreHistories);
-            else {
-                double[] samples = cpuHistory.samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
-                LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", samples, 100.0,
-                        Theme.cpuSeries(), Theme.cpuGradient(), timeLabels, Theme.BRAILLE);
-            }
+        double[] samples = cpuHistory.samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
+        if (!hasFiniteSample(samples)) {
+            drawCenteredMuted(graphics, px, iy + ih / 2, pw,
+                    pw >= 20 ? "waiting for samples" : "waiting");
             return;
         }
-
-        int loadY = iy + ih - 1;
-        int gridH = Math.max(1, loadY - iy);
-        int shownCores = drawPerCoreCardGrid(graphics, px, iy, pw, gridH, cores, coreHistories);
-        int hiddenCores = Math.max(0, cores.size() - shownCores);
-        drawLoadAverageRow(graphics, px, loadY, pw, cpu.packagePowerWatts(), cpu.loadAverage(), hiddenCores);
+        LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", samples, 100.0,
+                Theme.cpuSeries(), Theme.cpuGradient(), timeLabels, Theme.BRAILLE);
     }
 
     static void drawRamTile(
@@ -522,7 +513,8 @@ final class DashboardTileDetails {
         graphics.setBackgroundColor(Theme.surface());
         int fillHeight = fullWidth ? termHeight - oy : oh;
         graphics.fillRectangle(new TerminalPosition(ox, oy), new TerminalSize(ow, Math.max(1, fillHeight)), ' ');
-        Panel.draw(graphics, ox, oy, ow, oh, "GPU  ·  Esc close", Theme.overlayBorder());
+        boolean touchMode = Shell.isTouchMode();
+        Panel.draw(graphics, ox, oy, ow, oh, touchMode ? "GPU" : "GPU  ·  Esc close", Theme.overlayBorder());
 
         int ix = ox + 2;
         int iw = ow - 4;
@@ -530,7 +522,8 @@ final class DashboardTileDetails {
         RGpuSnapshot gpu = gpus == null || gpus.isEmpty() ? null : gpus.getFirst();
         if (gpu == null) {
             Theme.put(graphics, ix, oy + 2, iw, "No GPU detected", Theme.inkMuted());
-            Theme.put(graphics, ix, oy + oh - 1, iw, "←/→ drill-in   Esc close", Theme.inkMuted());
+            if (!touchMode)
+                Theme.put(graphics, ix, oy + oh - 1, iw, "←/→ drill-in   Esc close", Theme.inkMuted());
             return;
         }
 
@@ -559,8 +552,9 @@ final class DashboardTileDetails {
         String statsText = "Current " + formatDoublePercent(series.utilization().current(range))
                 + "   Avg " + formatDoublePercent(series.utilization().average(range))
                 + "   Peak " + formatDoublePercent(series.utilization().peak(range));
-        String tabLine = rangeTabsText + "     " + statsText;
-        Theme.put(graphics, ix, oy + 3, iw, tabLine, Theme.inkSecondary());
+        DashboardOverviewRenderer.drawRangePills(graphics, ix, oy + 3, iw, range);
+        if (iw > 18)
+            Theme.put(graphics, ix + 18, oy + 3, iw - 18, statsText, Theme.inkSecondary());
 
         boolean compact = oh < 20;
         int telemetryPanelH = compact ? 0 : (oh >= 24 ? 6 : 5);
@@ -623,10 +617,12 @@ final class DashboardTileDetails {
             Theme.put(graphics, ix, curY, iw, flat, Theme.inkSecondary());
         }
 
-        String footer = iw >= 60
-                ? "←/→ drill-in   h/l cursor   [ ] range   e explain   Esc close"
-                : "←/→ drill  h/l cur  [ ]  e  Esc";
-        Theme.put(graphics, ix, oy + oh - 1, iw, footer, Theme.inkMuted());
+        if (!touchMode) {
+            String footer = iw >= 60
+                    ? "←/→ drill-in   h/l cursor   [ ] range   e explain   Esc close"
+                    : "←/→ drill  h/l cur  [ ]  e  Esc";
+            Theme.put(graphics, ix, oy + oh - 1, iw, footer, Theme.inkMuted());
+        }
     }
 
     private static void drawGpuEnginesPanel(
@@ -715,198 +711,6 @@ final class DashboardTileDetails {
         }
         int rx = Math.max(x + label.length() + 1, x + w - rate.length());
         Theme.put(g, rx, y, Math.max(0, x + w - rx), rate, active ? Theme.warm() : Theme.inkMuted(), active);
-    }
-
-    // -------------------------------------------------------------------------
-    // CPU tile helpers
-    // -------------------------------------------------------------------------
-
-    private static void drawLoadAverageRow(
-            TextGraphics g, int x, int y, int w, Double powerWatts,
-            RCpuSnapshot.LoadAverage load, int hiddenCores) {
-        String fullValues = formatLoadAverage(load);
-        String extra = hiddenCores > 0 ? " (+" + hiddenCores + ")" : "";
-        String label = null;
-        String values = null;
-        if ("Load avg: ".length() + fullValues.length() + extra.length() <= w) {
-            label = "Load avg: ";
-            values = fullValues + extra;
-        } else if ("Load avg: ".length() + fullValues.length() <= w) {
-            label = "Load avg: ";
-            values = fullValues;
-        } else if ("Load ".length() + fullValues.length() <= w) {
-            label = "Load ";
-            values = fullValues;
-        } else if (load != null) {
-            String oneMin = formatLoadPart(load.oneMinute());
-            if ("Load ".length() + oneMin.length() <= w) {
-                label = "Load ";
-                values = oneMin;
-            }
-        }
-        int totalLen = label != null ? label.length() + values.length() : 0;
-        if (powerWatts != null) {
-            String pwr = formatWatts(powerWatts);
-            if ((totalLen == 0 && pwr.length() <= w) || (totalLen > 0 && pwr.length() + 2 + totalLen <= w))
-                Theme.put(g, x, y, pwr.length(), pwr, Theme.inkSecondary());
-        }
-        if (label != null) {
-            int drawX = x + w - totalLen;
-            int lim = x + w;
-            int col = putSegment(g, drawX, y, lim, label, Theme.inkMuted(), false);
-            putSegment(g, col, y, lim, values, Theme.inkSecondary(), false);
-        }
-    }
-
-    private static void drawTinyPerCoreRows(
-            TextGraphics g, int x, int y, int w, int h,
-            List<RCpuSnapshot.Core> cores, List<TimeSeriesBuffer> coreHistories) {
-        int cols = cores.size() >= 2 && w >= 18 ? 2 : 1;
-        int colW = cols == 2 ? (w - 1) / 2 : w;
-        int rightX = x + colW + 1;
-        int rightW = w - colW - 1;
-        for (int row = 0; row < h; row++) {
-            if (row < cores.size())
-                drawInlineCoreRow(g, x, y + row, colW, cores.get(row),
-                        coreSamples(coreHistories, row, cores.get(row)));
-            if (cols == 2) {
-                Theme.put(g, x + colW, y + row, 1, String.valueOf(Theme.V), Theme.baseline());
-                int rightIdx = row + h;
-                if (rightIdx < cores.size())
-                    drawInlineCoreRow(g, rightX, y + row, rightW, cores.get(rightIdx),
-                            coreSamples(coreHistories, rightIdx, cores.get(rightIdx)));
-            }
-        }
-    }
-
-    private static int drawPerCoreCardGrid(
-            TextGraphics g, int x, int y, int w, int h,
-            List<RCpuSnapshot.Core> cores, List<TimeSeriesBuffer> coreHistories) {
-        if (cores.isEmpty() || h < 1 || w < 8)
-            return 0;
-        int cols = w >= 64 && cores.size() > 8 ? 4 : (w >= 22 && cores.size() > 1 ? 2 : 1);
-        int maxRows = Math.min(h, (cores.size() + cols - 1) / cols);
-        int cellH = Math.max(1, h / maxRows);
-        int visibleGridRows = Math.min(maxRows, h / cellH);
-        int shown = 0;
-
-        int sepWidth = cols > 1 && w >= cols * 17 + (cols - 1) * 3 ? 3 : 1;
-        int totalSep = (cols - 1) * sepWidth;
-        int baseColW = Math.max(4, (w - totalSep) / cols);
-
-        for (int r = 0; r < visibleGridRows; r++) {
-            int cy = y + r * cellH;
-            int ch = r == visibleGridRows - 1 ? Math.max(1, y + h - cy) : cellH;
-            int cx = x;
-            for (int c = 0; c < cols; c++) {
-                int cw = c == cols - 1 ? Math.max(1, x + w - cx) : baseColW;
-                int coreIdx = c * visibleGridRows + r;
-                if (coreIdx < cores.size()) {
-                    RCpuSnapshot.Core core = cores.get(coreIdx);
-                    double[] samples = coreSamples(coreHistories, coreIdx, core);
-                    drawCoreCardCell(g, cx, cy, cw, ch, core, samples);
-                    shown++;
-                }
-                if (c < cols - 1) {
-                    int divX = cx + cw + sepWidth / 2;
-                    for (int dy = 0; dy < ch; dy++)
-                        Theme.put(g, divX, cy + dy, 1, String.valueOf(Theme.V), Theme.hairline());
-                    cx = cx + cw + sepWidth;
-                }
-            }
-        }
-        return shown;
-    }
-
-    private static void drawCoreCardCell(
-            TextGraphics g, int x, int y, int w, int h,
-            RCpuSnapshot.Core core, double[] samples) {
-        if (h <= 1) {
-            drawInlineCoreRow(g, x, y, w, core, samples);
-            return;
-        }
-        String id = "C" + core.index();
-        String pct = percent(core.usagePercent());
-        Double celsius = core.temperatureCelsius();
-        String tmp = celsius != null ? temperature(celsius) : null;
-        Theme.put(g, x, y, id.length(), id, Theme.cpuSeries(), true);
-        boolean showPct = id.length() + 1 + pct.length() <= w;
-        boolean showTmp = showPct && tmp != null && id.length() + 1 + pct.length() + 1 + tmp.length() <= w;
-        int rightW = (showPct ? pct.length() : 0) + (showTmp ? 1 + tmp.length() : 0);
-        int rx = x + w - rightW;
-        int freqBudget = rx - (x + id.length() + 1) - 1;
-        String freq = fitFrequencyHz(core.frequencyHz(), freqBudget);
-        if (freq != null)
-            Theme.put(g, x + id.length() + 1, y, freq.length(), freq, Theme.inkSecondary(), false);
-        if (showPct) {
-            Theme.put(g, rx, y, pct.length(), pct,
-                    Theme.utilizationColor(core.usagePercent()), true);
-            if (showTmp) {
-                TextColor tempColor = Theme.temperatureColor(celsius);
-                Theme.put(g, rx + pct.length() + 1, y, tmp.length(), tmp,
-                        tempColor, celsius >= Theme.TEMP_WARN);
-            }
-        }
-        int graphH = h - 1;
-        if (graphH == 1)
-            Sparkline.draw(g, x, y + 1, w, samples, Theme.cpuGradient(), Theme.BRAILLE);
-        else {
-            int plotH = Math.min(graphH, 3);
-            LineChart.drawCompact(g, x, y + 1, w, plotH, "%", samples, 100.0,
-                    Theme.cpuSeries(), Theme.cpuGradient(), null, Theme.BRAILLE);
-        }
-    }
-
-    private static void drawInlineCoreRow(
-            TextGraphics g, int x, int y, int w, RCpuSnapshot.Core core, double[] samples) {
-        String id = "C" + core.index();
-        String pct = percent(core.usagePercent());
-        Double celsius = core.temperatureCelsius();
-        boolean showPct = id.length() + 1 + pct.length() <= w;
-        String tmp = showPct && celsius != null && w >= 17
-                && id.length() + 1 + pct.length() + 1 + temperature(celsius).length() <= w
-                ? temperature(celsius) : null;
-        int tailLen = (showPct ? pct.length() : 0) + (tmp != null ? 1 + tmp.length() : 0);
-        int baseSparkW = w - id.length() - 1 - tailLen - 1;
-        String freq = null;
-        String fullFreq = formatFrequencyHz(core.frequencyHz());
-        if (fullFreq != null && baseSparkW - (fullFreq.length() + 1) >= 6)
-            freq = fullFreq;
-        else {
-            String compactFreq = formatFrequencyCompactHz(core.frequencyHz());
-            if (compactFreq != null && baseSparkW - (compactFreq.length() + 1) >= 3)
-                freq = compactFreq;
-        }
-        Theme.put(g, x, y, id.length(), id, Theme.cpuSeries(), true);
-        int sparkX = x + id.length() + 1;
-        if (freq != null) {
-            Theme.put(g, sparkX, y, freq.length(), freq, Theme.inkSecondary(), false);
-            sparkX += freq.length() + 1;
-        }
-        int sparkW = Math.max(0, x + w - tailLen - 1 - sparkX);
-        if (sparkW >= 2)
-            Sparkline.draw(g, sparkX, y, sparkW, samples, Theme.cpuGradient(), Theme.BRAILLE);
-        if (showPct) {
-            int rx = x + w - tailLen;
-            Theme.put(g, rx, y, pct.length(), pct,
-                    Theme.utilizationColor(core.usagePercent()), true);
-            if (tmp != null) {
-                TextColor tempColor = Theme.temperatureColor(celsius);
-                Theme.put(g, rx + pct.length() + 1, y, tmp.length(), tmp,
-                        tempColor, celsius >= Theme.TEMP_WARN);
-            }
-        }
-    }
-
-    private static double[] coreSamples(List<TimeSeriesBuffer> coreHistories, int index, RCpuSnapshot.Core core) {
-        if (coreHistories != null && index >= 0 && index < coreHistories.size()) {
-            double[] samples = coreHistories.get(index).samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES);
-            if (hasFiniteSample(samples))
-                return samples;
-        }
-        if (core.usagePercent() != null)
-            return new double[]{core.usagePercent(), core.usagePercent()};
-        return new double[0];
     }
 
     private static void drawEncDecGauge(

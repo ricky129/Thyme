@@ -5,6 +5,7 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
+import com.ricky.thyme.ui.Shell;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Panel;
 import com.ricky.thyme.ui.widgets.StatusPill;
@@ -44,6 +45,32 @@ final class EventsOverlayRenderer {
         return List.copyOf(result);
     }
 
+    enum ControlHit {
+        FILTER, CLEAR
+    }
+
+    static int filterStartX(int ix, int iw, boolean hasFilter) {
+        return Math.max(ix, ix + iw - (hasFilter ? 16 : 8));
+    }
+
+    static ControlHit hitTestControl(TerminalSize size, boolean hasFilter, int col, int row) {
+        DashboardOverviewRenderer.OverlayRect rect = DashboardOverviewRenderer.computeOverlayRect(size);
+        if (rect == null)
+            return null;
+        boolean touchMode = Shell.isTouchMode();
+        boolean rowMatches = touchMode
+                ? row >= rect.y() + 1 && row <= rect.y() + 3
+                : row == rect.y() + 2;
+        if (!rowMatches)
+            return null;
+        int fx = filterStartX(rect.x() + 2, rect.width() - 4, hasFilter);
+        if (col >= fx && col < fx + 8)
+            return ControlHit.FILTER;
+        if (hasFilter && col >= fx + 9 && col < fx + 16)
+            return ControlHit.CLEAR;
+        return null;
+    }
+
     static void draw(
             TextGraphics graphics,
             int termWidth,
@@ -62,10 +89,11 @@ final class EventsOverlayRenderer {
         int ow = rect.width();
         int oh = rect.height();
 
+        boolean touchMode = Shell.isTouchMode();
         graphics.setBackgroundColor(Theme.surface());
         int fillHeight = fullWidth ? termHeight - 1 - oy : oh;
         graphics.fillRectangle(new TerminalPosition(ox, oy), new TerminalSize(ow, Math.max(1, fillHeight)), ' ');
-        Panel.draw(graphics, ox, oy, ow, oh, "Events  ·  Esc close", Theme.overlayBorder());
+        Panel.draw(graphics, ox, oy, ow, oh, touchMode ? "Events" : "Events  ·  Esc close", Theme.overlayBorder());
 
         int ix = ox + 2;
         int iy = oy + 2;
@@ -86,10 +114,15 @@ final class EventsOverlayRenderer {
             }
         }
 
-        drawSummaryLine(graphics, ix, iy, iw, items.size(), critical, warm, good);
+        boolean hasFilter = eventFilter != null && !eventFilter.isEmpty();
+        int fx = filterStartX(ix, iw, hasFilter);
+        drawSummaryLine(graphics, ix, iy, Math.max(0, fx - ix - 1), items.size(), critical, warm, good);
+        putPiece(graphics, fx, iy, ix + iw, "[Filter]",
+                (filteringEvents || hasFilter) ? Theme.accent() : Theme.inkSecondary(), true);
+        if (hasFilter)
+            putPiece(graphics, fx + 9, iy, ix + iw, "[Clear]", Theme.inkMuted(), false);
         iy++;
 
-        boolean hasFilter = eventFilter != null && !eventFilter.isEmpty();
         if (filteringEvents || hasFilter) {
             String filterBar = filteringEvents
                     ? "Filter: " + (eventFilter == null ? "" : eventFilter) + "_   (Enter apply · Esc clear)"
@@ -98,9 +131,10 @@ final class EventsOverlayRenderer {
             iy++;
         }
 
-        Theme.put(graphics, ix, iy, iw,
-                "Recent events (" + items.size() + ", newest first, ↑/↓ scroll & expand, / filter):",
-                Theme.inkSecondary());
+        String listHeader = touchMode
+                ? "Recent events (" + items.size() + ", newest first):"
+                : "Recent events (" + items.size() + ", newest first, ↑/↓ scroll & expand, / filter):";
+        Theme.put(graphics, ix, iy, iw, listHeader, Theme.inkSecondary());
         iy++;
 
         int listRows = Math.max(1, oy + oh - 2 - iy);
@@ -110,11 +144,13 @@ final class EventsOverlayRenderer {
         } else
             drawScrollableEvents(graphics, ix, iy, iw, listRows, items, selectedIndex);
 
-        graphics.setBackgroundColor(Theme.surface());
-        String actions = filteringEvents
-                ? "Type query   Enter apply   Esc clear"
-                : "↑↓ select/expand   / filter   Esc close";
-        Theme.put(graphics, ix, oy + oh - 2, iw, actions, Theme.inkMuted());
+        if (!touchMode) {
+            graphics.setBackgroundColor(Theme.surface());
+            String actions = filteringEvents
+                    ? "Type query   Enter apply   Esc clear"
+                    : "↑↓ select/expand   / filter   Esc close";
+            Theme.put(graphics, ix, oy + oh - 2, iw, actions, Theme.inkMuted());
+        }
     }
 
     private static void drawSummaryLine(

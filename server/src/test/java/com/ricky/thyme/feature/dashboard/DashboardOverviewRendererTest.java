@@ -224,14 +224,13 @@ class DashboardOverviewRendererTest {
                     false, false, 0);
             screen.refresh();
             String text = terminalText(terminal);
-            // CPU Variant A details
+            // CPU total-mode homepage details
             assertTrue(text.contains("2.6 GHz"), "CPU tile must show highest current frequency");
-            assertTrue(text.contains("2.4 GHz") && text.contains("2.2 GHz") && text.contains("2.5 GHz"),
-                    "CPU tile must show per-core frequencies");
-            assertTrue(text.contains("7.13W"), "CPU tile must show package power");
-            assertTrue(text.contains("C0") && text.contains("C3"), "CPU tile must show per-core stats");
-            assertTrue(text.contains("Load avg: 0.39 0.63 0.61"), "CPU tile must show load averages");
-            assertFalse(text.contains("Core 0"), "Homepage CPU must use C0.. labels, not Core 0");
+            assertFalse(text.contains("2.4 GHz") || text.contains("2.2 GHz") || text.contains("2.5 GHz"),
+                    "Homepage CPU tile must show total mode, not per-core frequencies");
+            assertFalse(text.contains("C0") || text.contains("C3"), "Homepage CPU tile must not show per-core stats");
+            assertFalse(text.contains("Load avg:"), "Homepage CPU tile must not show per-core load average footer");
+            assertFalse(text.contains("Core 0"), "Homepage CPU must not show Core 0");
             // RAM single-row title (no interior Avail/Swap row on homepage)
             assertTrue(text.contains("11.0/16.0 GiB"), "RAM tile must show used/total GiB in title");
             assertFalse(text.contains("Avail") || text.contains("Swap"),
@@ -337,7 +336,7 @@ class DashboardOverviewRendererTest {
                 null, null, List.of(), Map.of());
         List<TimeSeriesBuffer> coreHistories = List.of(history(11), history(8), history(5), history(8));
 
-        // Compact homepage (80x24) shows compact per-core frequencies
+        // Compact homepage (80x24) shows total CPU mode, not per-core frequencies
         TerminalSize compactHome = new TerminalSize(80, 24);
         DefaultVirtualTerminal homeTerm = new DefaultVirtualTerminal(compactHome);
         try (Screen screen = new TerminalScreen(homeTerm)) {
@@ -350,9 +349,11 @@ class DashboardOverviewRendererTest {
                     false, "", -1, false, false, 0);
             screen.refresh();
             String text = terminalText(homeTerm);
-            assertTrue(text.contains("2.4G") && text.contains("2.6G")
-                    && text.contains("2.2G") && text.contains("2.5G"),
-                    "Compact homepage CPU tile must show compact per-core frequencies");
+            assertTrue(text.contains("CPU") && text.contains("2.6 GHz"),
+                    "Compact homepage CPU tile must show total CPU header");
+            assertFalse(text.contains("C0") || text.contains("2.4G")
+                    || text.contains("2.2G") || text.contains("2.5G"),
+                    "Compact homepage CPU tile must show total mode, not per-core frequencies");
         }
 
         // Per-core drill-in at 120x35 (full LineChart branch)
@@ -1006,5 +1007,94 @@ class DashboardOverviewRendererTest {
                 text.append(terminal.getCharacter(column, row).getCharacter());
         }
         return text.toString();
+    }
+
+    @Test
+    void hitTestDrillInControlDetectsRangePillsAndCpuAndDiskModeTabs() {
+        TerminalSize size = new TerminalSize(120, 40);
+        DashboardOverviewRenderer.OverlayRect rect = DashboardOverviewRenderer.computeOverlayRect(size);
+        int innerX = rect.x() + 2;
+        int innerW = rect.width() - 4;
+        int row = rect.y() + 3;
+
+        ROverviewCard cpuCard = ROverviewCard.CPU;
+        assertEquals(new DashboardOverviewRenderer.RangeHit(TimeSeriesBuffer.Range.FIFTEEN_MINUTES),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, cpuCard, innerX + 1, row));
+        assertEquals(new DashboardOverviewRenderer.RangeHit(TimeSeriesBuffer.Range.ONE_HOUR),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, cpuCard, innerX + 7, row));
+        assertEquals(new DashboardOverviewRenderer.RangeHit(TimeSeriesBuffer.Range.SIX_HOURS),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, cpuCard, innerX + 12, row));
+
+        int cpuTx = DashboardOverviewRenderer.cpuTabsStartX(innerX, innerW, false);
+        assertEquals(new DashboardOverviewRenderer.CpuModeHit(false),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, cpuCard, cpuTx + 6, row));
+        assertEquals(new DashboardOverviewRenderer.CpuModeHit(true),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, cpuCard, cpuTx + 16, row));
+
+        ROverviewCard diskCard = new ROverviewCard(ROverviewCard.Kind.FILESYSTEM, "/");
+        int diskTx = DashboardOverviewRenderer.diskTabsStartX(innerX, innerW, false);
+        assertEquals(new DashboardOverviewRenderer.DiskModeHit(DashboardOverviewRenderer.FilesystemIoMode.BOTH),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, diskCard, diskTx + 6, row));
+        assertEquals(new DashboardOverviewRenderer.DiskModeHit(DashboardOverviewRenderer.FilesystemIoMode.READ),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, diskCard, diskTx + 13, row));
+        assertEquals(new DashboardOverviewRenderer.DiskModeHit(DashboardOverviewRenderer.FilesystemIoMode.WRITE),
+                DashboardOverviewRenderer.hitTestDrillInControl(size, diskCard, diskTx + 19, row));
+    }
+
+    @Test
+    void hidesFailedEventsSidebarWhenEmptyOrToggledHidden() throws IOException {
+        TerminalSize wide = new TerminalSize(120, 35);
+        DefaultVirtualTerminal emptyTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(emptyTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
+                    history(42), history(68), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], List.of(),
+                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                    false, false, 0, false);
+            screen.refresh();
+            assertFalse(terminalText(emptyTerm).contains("Failed events"));
+        }
+
+        EventLogBuffer events = new EventLogBuffer();
+        events.add(new EventLogBuffer.Event(Instant.parse("2026-01-01T12:00:00Z"),
+                EventLogBuffer.Severity.CRITICAL, "Service docker.service failed"));
+        DefaultVirtualTerminal hiddenTerm = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(hiddenTerm)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
+                    history(42), history(68), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], List.of(),
+                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                    false, false, 0, true);
+            screen.refresh();
+            assertFalse(terminalText(hiddenTerm).contains("Failed events"));
+        }
+    }
+
+    @Test
+    void eventsOverlayHitTestDetectsFilterAndClearButtons() {
+        TerminalSize size = new TerminalSize(120, 35);
+        DashboardOverviewRenderer.OverlayRect rect = DashboardOverviewRenderer.computeOverlayRect(size);
+        int ix = rect.x() + 2;
+        int iw = rect.width() - 4;
+        int row = rect.y() + 2;
+
+        int fxNoFilter = EventsOverlayRenderer.filterStartX(ix, iw, false);
+        assertEquals(EventsOverlayRenderer.ControlHit.FILTER,
+                EventsOverlayRenderer.hitTestControl(size, false, fxNoFilter + 1, row));
+        assertEquals(null, EventsOverlayRenderer.hitTestControl(size, false, ix, row));
+
+        int fxWithFilter = EventsOverlayRenderer.filterStartX(ix, iw, true);
+        assertEquals(EventsOverlayRenderer.ControlHit.FILTER,
+                EventsOverlayRenderer.hitTestControl(size, true, fxWithFilter + 2, row));
+        assertEquals(EventsOverlayRenderer.ControlHit.CLEAR,
+                EventsOverlayRenderer.hitTestControl(size, true, fxWithFilter + 10, row));
     }
 }
