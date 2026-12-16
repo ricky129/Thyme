@@ -8,6 +8,7 @@ import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.input.MouseAction;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
+import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import com.ricky.thyme.feature.telemetry.MetricScheduler;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import com.ricky.thyme.ui.Page;
@@ -39,6 +40,8 @@ public final class ContainerPage extends Page {
 
     private final IContainerProvider provider;
     private final ContainerIconCache iconCache;
+    private final IViewerPresence viewerPresence;
+    private final boolean readOnly;
     private final AtomicBoolean syncingIcons = new AtomicBoolean();
     private final AtomicReference<TerminalSize> lastRenderSize = new AtomicReference<>();
     private final AtomicInteger scrollRow = new AtomicInteger();
@@ -66,8 +69,18 @@ public final class ContainerPage extends Page {
     }
 
     public ContainerPage(IContainerProvider provider, ContainerIconCache iconCache) {
+        this(provider, iconCache, IViewerPresence.ALWAYS_ACTIVE, false);
+    }
+
+    public ContainerPage(
+            IContainerProvider provider,
+            ContainerIconCache iconCache,
+            IViewerPresence viewerPresence,
+            boolean readOnly) {
         this.provider = provider;
         this.iconCache = iconCache;
+        this.viewerPresence = viewerPresence == null ? IViewerPresence.ALWAYS_ACTIVE : viewerPresence;
+        this.readOnly = readOnly;
     }
 
     @Override
@@ -120,6 +133,13 @@ public final class ContainerPage extends Page {
             );
         }
         if (details) {
+            if (readOnly) {
+                return List.of(
+                        "  ←/→ or h/l    Switch to previous / next container",
+                        "  ↑/↓ or j/k    Select & expand recent log line",
+                        "  Esc / b       Close log viewer and return to list"
+                );
+            }
             return List.of(
                     "  ←/→ or h/l    Switch to previous / next container",
                     "  ↑/↓ or j/k    Select & expand recent log line",
@@ -390,8 +410,14 @@ public final class ContainerPage extends Page {
         loadLogs();
     }
 
+    public void onViewerAttached() {
+        refresh();
+    }
+
     @Override
     public void refresh() {
+        if (!viewerPresence.hasActiveViewers())
+            return;
         Executor executor = background.get();
         if (executor == null)
             return;
@@ -443,6 +469,8 @@ public final class ContainerPage extends Page {
     }
 
     private void syncIconsIfNeeded() {
+        if (!viewerPresence.hasActiveViewers())
+            return;
         Executor executor = background.get();
         if (executor == null || !iconCache.needsSync(containers.get())
                 || !syncingIcons.compareAndSet(false, true))
@@ -462,6 +490,11 @@ public final class ContainerPage extends Page {
     }
 
     private void requestAction(String action) {
+        if (readOnly) {
+            message.set("Read-only mode: container actions are disabled");
+            invalidate();
+            return;
+        }
         RContainerSnapshot container = selectedContainer();
         if (container == null)
             return;
@@ -470,6 +503,12 @@ public final class ContainerPage extends Page {
     }
 
     private void executePendingAction() {
+        if (readOnly) {
+            pendingAction = null;
+            message.set("Read-only mode: container actions are disabled");
+            invalidate();
+            return;
+        }
         String action = pendingAction;
         RContainerSnapshot container = selectedContainer();
         pendingAction = null;
@@ -549,6 +588,10 @@ public final class ContainerPage extends Page {
         List<RContainerSnapshot> current = filteredContainers();
         int index = selected.get();
         return index < 0 || index >= current.size() ? null : current.get(index);
+    }
+
+    String testMessage() {
+        return message.get();
     }
 
     void testSetContainers(List<RContainerSnapshot> list) {
@@ -649,7 +692,9 @@ public final class ContainerPage extends Page {
         if (pendingAction != null)
             hints = "y confirm  n cancel  Esc close";
         else if (details)
-            hints = "←/→ container  ↑↓ select/expand log  a start  s stop  r restart  Esc close";
+            hints = readOnly
+                    ? "←/→ container  ↑↓ select/expand log  read-only  Esc close"
+                    : "←/→ container  ↑↓ select/expand log  a start  s stop  r restart  Esc close";
         else if (filtering)
             hints = "Filter: " + filterQuery + "_   (Enter apply · Esc cancel)";
         else if (!filterQuery.isEmpty())

@@ -9,6 +9,7 @@ import com.googlecode.lanterna.input.MouseActionType;
 import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
+import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import com.ricky.thyme.ui.Theme;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -17,6 +18,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -508,6 +511,84 @@ class ContainerPageTest {
 
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
         assertEquals(Theme.critical(), selectedChevronColor(size, page));
+        page.onHide();
+    }
+
+    @Test
+    void skipsRefreshAndIconSyncWhenIdleAndRefreshesOnViewerAttach() {
+        AtomicBoolean viewers = new AtomicBoolean(false);
+        AtomicInteger listCalls = new AtomicInteger();
+        AtomicInteger iconLookups = new AtomicInteger();
+        ContainerIconCache cache = ContainerIconCache.testCreate(directory.resolve("idle-icons.json"), slug -> {
+            iconLookups.incrementAndGet();
+            return Optional.empty();
+        });
+        List<RContainerSnapshot> sample = List.of(
+                new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+                        "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB",
+                        "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"));
+        IContainerProvider provider = new StubProvider(
+                () -> {
+                    listCalls.incrementAndGet();
+                    return sample;
+                },
+                id -> "",
+                (action, id) -> {
+                    // no-op
+                });
+        ContainerPage page = new ContainerPage(provider, cache, viewers::get, false);
+        page.onShow(Runnable::run);
+        page.refresh();
+        assertEquals(0, listCalls.get());
+        assertEquals(0, iconLookups.get());
+
+        viewers.set(true);
+        page.onViewerAttached();
+        assertEquals(1, listCalls.get());
+        assertEquals("web-app", textContainerName(page));
+        assertTrue(iconLookups.get() > 0);
+        page.onHide();
+    }
+
+    @Test
+    void blocksContainerActionsInReadOnlyMode() {
+        List<RContainerSnapshot> sample = List.of(
+                new RContainerSnapshot(RUNNING_ID, "web-app", "nginx:alpine", "running",
+                        "Up 4 hours", "4 hours", 0, null, "1.5%", "45MiB",
+                        "4.4%", "12kB / 45kB", "1.2MB / 0B", "4"),
+                new RContainerSnapshot(STOPPED_ID, "db-store", "postgres:16", "exited",
+                        "Exited (0) 2h ago", "2 hours", 3, 0, "n/a", "0B",
+                        "0%", "0B / 0B", "0B / 0B", "0"));
+        List<List<String>> executed = new ArrayList<>();
+        IContainerProvider provider = new StubProvider(
+                () -> sample,
+                id -> "",
+                (action, id) -> executed.add(List.of(action, id)));
+        ContainerPage page = new ContainerPage(
+                provider, ContainerIconCache.inMemory(), IViewerPresence.ALWAYS_ACTIVE, true);
+        page.onShow(Runnable::run);
+
+        page.handleKey(new KeyStroke(KeyType.Enter));
+        assertTrue(page.capturesGlobalNavigation());
+
+        List<String> help = page.helpLines();
+        assertFalse(help.stream().anyMatch(line -> line.contains("Start container")));
+        assertFalse(help.stream().anyMatch(line -> line.contains("Stop container")));
+        assertFalse(help.stream().anyMatch(line -> line.contains("Restart container")));
+
+        page.handleKey(new KeyStroke('s', false, false));
+        page.handleKey(new KeyStroke('y', false, false));
+        assertTrue(page.testMessage().contains("Read-only"));
+
+        page.handleKey(new KeyStroke('r', false, false));
+        page.handleKey(new KeyStroke('y', false, false));
+        assertTrue(page.testMessage().contains("Read-only"));
+
+        page.handleKey(new KeyStroke(KeyType.ArrowRight));
+        page.handleKey(new KeyStroke('a', false, false));
+        page.handleKey(new KeyStroke('y', false, false));
+        assertTrue(page.testMessage().contains("Read-only"));
+        assertTrue(executed.isEmpty());
         page.onHide();
     }
 

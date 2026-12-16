@@ -9,13 +9,16 @@ import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.Screen.RefreshType;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
+import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import java.lang.reflect.Proxy;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ShellTest {
@@ -188,5 +191,100 @@ class ShellTest {
         } finally {
             Theme.setPreset(previous);
         }
+    }
+
+    @Test
+    void doesNotQuitOnRootWhenAllowQuitIsFalseAndOmitsQuitFromHelp() throws IOException {
+        Page page = dummyPage("Home");
+        Shell shell = new Shell(
+                PageRegistry.of(page),
+                new Shell.Options(false, IViewerPresence.ALWAYS_ACTIVE, () -> {
+                    // no-op
+                }));
+
+        boolean stillRunning = shell.testHandleKey(new KeyStroke('q', false, false), Runnable::run);
+        assertTrue(stillRunning);
+
+        TerminalSize size = new TerminalSize(100, 30);
+        var terminal = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(terminal)) {
+            screen.startScreen();
+            shell.testDrawHelpOverlay(screen.newTextGraphics(), size);
+            screen.refresh();
+            StringBuilder text = new StringBuilder();
+            for (int row = 0; row < size.getRows(); row++) {
+                for (int col = 0; col < size.getColumns(); col++) {
+                    text.append(terminal.getCharacter(col, row).getCharacter());
+                }
+                text.append('\n');
+            }
+            assertFalse(text.toString().contains("Quit application"));
+        }
+    }
+
+    @Test
+    void skipsRenderingWhenIdleAndTriggersCallbackOnViewerAttach() throws IOException {
+        AtomicBoolean viewers = new AtomicBoolean(false);
+        AtomicInteger attachCount = new AtomicInteger();
+        AtomicInteger renderCount = new AtomicInteger();
+        Page page = new Page() {
+            @Override
+            public String title() {
+                return "Home";
+            }
+
+            @Override
+            public void handleKey(KeyStroke key) {
+                // no-op for test
+            }
+
+            @Override
+            public void refresh() {
+                // no-op for test
+            }
+
+            @Override
+            public void render(com.googlecode.lanterna.graphics.TextGraphics graphics, TerminalSize size) {
+                renderCount.incrementAndGet();
+            }
+        };
+
+        Shell shell = new Shell(
+                PageRegistry.of(page),
+                new Shell.Options(false, viewers::get, executor -> attachCount.incrementAndGet()));
+
+        TerminalSize size = new TerminalSize(80, 24);
+        var terminal = new DefaultVirtualTerminal(size);
+        try (Screen screen = new TerminalScreen(terminal)) {
+            screen.startScreen();
+            Shell.LoopState state = new Shell.LoopState(false);
+
+            long idleSleep = shell.runIteration(screen, Runnable::run, state, 1_000L);
+            assertEquals(Shell.IDLE_POLL_NANOS, idleSleep);
+            assertEquals(0, renderCount.get());
+            assertEquals(0, attachCount.get());
+
+            viewers.set(true);
+            long activeSleep = shell.runIteration(screen, Runnable::run, state, 2_000L);
+            assertEquals(Shell.ACTIVE_POLL_NANOS, activeSleep);
+            assertEquals(1, attachCount.get());
+            assertEquals(1, renderCount.get());
+
+            long secondActiveSleep = shell.runIteration(screen, Runnable::run, state, 3_000L);
+            assertEquals(Shell.ACTIVE_POLL_NANOS, secondActiveSleep);
+            assertEquals(1, attachCount.get());
+            assertEquals(1, renderCount.get());
+        }
+    }
+
+    @Test
+    void parseSttySizeParsesValidDimensionsAndRejectsInvalidInput() {
+        assertEquals(new TerminalSize(160, 48), Shell.parseSttySize("48 160\n"));
+        assertEquals(new TerminalSize(80, 24), Shell.parseSttySize("  24   80  "));
+        assertNull(Shell.parseSttySize("0 80"));
+        assertNull(Shell.parseSttySize("24 0"));
+        assertNull(Shell.parseSttySize(""));
+        assertNull(Shell.parseSttySize(null));
+        assertNull(Shell.parseSttySize("invalid"));
     }
 }
