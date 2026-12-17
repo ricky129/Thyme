@@ -130,16 +130,16 @@ class DashboardPageTest {
 
         // Tab cycles Both -> Read -> Write -> Both inside the disk drill-in.
         assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.viewState().filesystemIoMode());
-        assertFalse((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
+        assertFalse(page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE);
         page.handleKey(new KeyStroke(KeyType.Tab));
         assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.viewState().filesystemIoMode());
-        assertFalse((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
+        assertFalse(page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE);
         page.handleKey(new KeyStroke(KeyType.Tab));
         assertEquals(DashboardOverviewRenderer.FilesystemIoMode.WRITE, page.viewState().filesystemIoMode());
-        assertTrue((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
+        assertTrue(page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE);
         page.handleKey(new KeyStroke(KeyType.Tab));
         assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.viewState().filesystemIoMode());
-        assertFalse((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
+        assertFalse(page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE);
 
         // ↑/↓ do not switch filesystems in a single-mount drill-in.
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
@@ -181,7 +181,7 @@ class DashboardPageTest {
         page.handleKey(new KeyStroke(KeyType.Tab));
         assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.viewState().filesystemIoMode());
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertTrue((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
+        assertTrue(page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE);
     }
 
     @Test
@@ -612,7 +612,7 @@ class DashboardPageTest {
     @Test
     void touchModeFilterClickEmitsControlSequenceThroughUiContextAdapter() throws IOException {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
-        java.util.List<String> emitted = new java.util.ArrayList<>();
+        List<String> emitted = new java.util.ArrayList<>();
         page.setUiContext(com.ricky.thyme.ui.UiContext.touch(emitted::add));
 
         TerminalSize wide = new TerminalSize(120, 35);

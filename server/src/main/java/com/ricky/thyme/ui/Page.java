@@ -5,17 +5,18 @@ import com.googlecode.lanterna.graphics.TextGraphics;
 import com.googlecode.lanterna.input.KeyStroke;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public abstract class Page implements AutoCloseable {
     private final AtomicBoolean dirty = new AtomicBoolean(true);
-    private volatile UiContext uiContext = UiContext.DEFAULT;
+    private final AtomicReference<UiContext> uiContext = new AtomicReference<>(UiContext.DEFAULT);
 
     public final void setUiContext(UiContext uiContext) {
-        this.uiContext = uiContext == null ? UiContext.DEFAULT : uiContext;
+        this.uiContext.set(uiContext == null ? UiContext.DEFAULT : uiContext);
     }
 
     protected final UiContext uiContext() {
-        return uiContext;
+        return uiContext.get();
     }
 
     public abstract String title();

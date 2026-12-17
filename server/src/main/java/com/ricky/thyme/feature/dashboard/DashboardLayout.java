@@ -71,10 +71,8 @@ final class DashboardLayout {
     }
 
     boolean hitTestEventsHide(int col, int row) {
-        if (eventsRect == null) {
-            return false;
-        }
-        return DashboardOverviewRenderer.hitTestEventsHide(size, col, row, true, touchMode);
+        return eventsRect != null
+                && DashboardOverviewRenderer.hitTestEventsHide(size, col, row, true, touchMode);
     }
 
     DashboardOverviewRenderer.DrillInControlHit hitTestDrillInControl(
