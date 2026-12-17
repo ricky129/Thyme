@@ -10,9 +10,8 @@ import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
-import com.ricky.thyme.ui.Shell;
+import com.ricky.thyme.ui.PageChrome;
 import com.ricky.thyme.ui.Theme;
-import com.ricky.thyme.ui.widgets.Dock;
 import com.ricky.thyme.ui.widgets.LineChart;
 import com.ricky.thyme.ui.widgets.Panel;
 import com.ricky.thyme.ui.widgets.Sparkline;
@@ -30,74 +29,15 @@ public final class DashboardOverviewRenderer {
 
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
             .withZone(ZoneId.systemDefault());
-    private static final String[] DOCK_LABELS = {"Home", "Containers"};
 
     private DashboardOverviewRenderer() {
         // Utility class.
     }
 
     /**
-     * Draws the overview with the first KPI selected.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
-            EventLogBuffer eventLog, String error) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory,
-                new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                eventLog, error, 0, false);
-    }
-
-    /**
-     * Draws the overview at one of the supported terminal breakpoints.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
-            EventLogBuffer eventLog, String error, int selectedCard) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory,
-                new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                eventLog, error, selectedCard, false);
-    }
-
-    /**
-     * Compatibility overload for callers that only provide CPU and RAM histories.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
-            EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
-        cpuHistory = safeHistory(cpuHistory);
-        memoryHistory = safeHistory(memoryHistory);
-        eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory,
-                new TimeSeriesBuffer(), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                eventLog, error, selectedCard, details);
-    }
-
-    /**
-     * Draws the overview or the selected KPI detail overlay.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory,
-            EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(),
-                networkRxHistory, gpuHistory, diskIoHistory, eventLog, error, selectedCard, details);
-    }
-
-    /**
      * Bounds of one collage tile in terminal coordinates.
      */
     record TileRect(int cardIndex, int x, int y, int width, int height) {
-
-        boolean contains(int col, int row) {
-            return col >= x && col < x + width && row >= y && row < y + height;
-        }
-    }
-
-    /**
-     * Bounds of the centered/full-width drill-in overlay.
-     */
-    record OverlayRect(int x, int y, int width, int height) {
 
         boolean contains(int col, int row) {
             return col >= x && col < x + width && row >= y && row < y + height;
@@ -143,12 +83,16 @@ public final class DashboardOverviewRenderer {
     }
 
     static boolean hitTestEventsHide(TerminalSize size, int col, int row, boolean showEvents) {
+        return hitTestEventsHide(size, col, row, showEvents, false);
+    }
+
+    static boolean hitTestEventsHide(TerminalSize size, int col, int row, boolean showEvents, boolean touchMode) {
         EventsRect rect = computeEventsRect(size, showEvents);
         if (rect == null || rect.width() < EVENTS_HIDE_LABEL.length() + 6)
             return false;
         int btnX = rect.x() + rect.width() - 5;
         int btnY = rect.y();
-        if (Shell.isTouchMode())
+        if (touchMode)
             return col >= btnX - 1 && col <= btnX + EVENTS_HIDE_LABEL.length()
                     && row >= btnY - 1 && row <= btnY + 1;
         return row == btnY && col >= btnX && col < btnX + EVENTS_HIDE_LABEL.length();
@@ -225,57 +169,6 @@ public final class DashboardOverviewRenderer {
         return -1;
     }
 
-    static OverlayRect computeOverlayRect(TerminalSize size) {
-        if (size == null || size.getColumns() < 48 || size.getRows() < 15)
-            return null;
-        return computeOverlayRect(size.getColumns(), size.getRows() - 1);
-    }
-
-    private static OverlayRect computeOverlayRect(int width, int height) {
-        boolean fullWidth = width < 100;
-        int overlayWidth = fullWidth ? width
-                : Math.max(44, Math.min(width - 4, (int) Math.round(width * 0.85)));
-        int overlayHeight = Math.max(11, Math.min(height - 1, (int) Math.round(height * 0.90)));
-        int x = fullWidth ? 0 : (width - overlayWidth) / 2;
-        int y = Math.max(2, (height - overlayHeight) / 2 + 1);
-        return new OverlayRect(x, y, overlayWidth, overlayHeight);
-    }
-
-    /**
-     * Draws the overview/detail with an explicit swap history.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory,
-            EventLogBuffer eventLog, String error, int selectedCard, boolean details) {
-        int width = size.getColumns();
-        int height = size.getRows();
-        graphics.setBackgroundColor(Theme.page());
-        graphics.setForegroundColor(Theme.ink());
-        graphics.fill(' ');
-        if (width < 48 || height < 15) {
-            Theme.put(graphics, 1, 1, Math.max(0, width - 2),
-                    "Thyme requires a terminal of at least 48x15.", Theme.warm());
-            return;
-        }
-
-        drawHeader(graphics, width, snapshot);
-        int footerY = height - 1;
-        drawFooter(graphics, width, footerY, false, "");
-        drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, new TimeSeriesBuffer(), RGpuSeries.ofUtilization(gpuHistory),
-                diskIoHistory, eventLog, error,
-                selectedCard, List.of(), "", false, false);
-        if (details) {
-            drawDetail(graphics, width, footerY, snapshot, cpuHistory, memoryHistory,
-                    networkRxHistory, new TimeSeriesBuffer(),
-                    RGpuSeries.ofUtilization(gpuHistory), diskIoHistory, selectedCard,
-                    TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true, List.of(), 0,
-                    new int[0], List.of(), FilesystemIoMode.BOTH, -1);
-        }
-    }
-
     private static void drawOverview(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
             TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
             TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
@@ -307,133 +200,6 @@ public final class DashboardOverviewRenderer {
                     eventLog, eventFilter, eventsFocused);
     }
 
-    /**
-     * Draws the overview and a detail overlay using the current interaction state.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory,
-            EventLogBuffer eventLog, String error, int selectedCard, boolean details,
-            TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, new TimeSeriesBuffer(), networkRxHistory, gpuHistory,
-                diskIoHistory, eventLog, error, selectedCard, details, range, cursor, perCore,
-                explainer, List.of(), 0, new int[0]);
-    }
-
-    /**
-     * Draws the overview and detail overlay with per-core CPU histories.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, details, range, cursor, perCore, explainer,
-                coreHistories, selectedCore, coreCursors, List.of(), false);
-    }
-
-    /**
-     * Draws the overview and detail overlay with per-filesystem I/O tiles.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            boolean filesystemWrite) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, details, range, cursor, perCore, explainer,
-                coreHistories, selectedCore, coreCursors, filesystems,
-                filesystemWrite, false, "");
-    }
-
-    /**
-     * Draws the overview and detail overlay with support for event log filtering.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            boolean filesystemWrite, boolean filteringEvents, String eventFilter) {
-        testDraw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, details, range, cursor, perCore, explainer,
-                coreHistories, selectedCore, coreCursors, filesystems,
-                filesystemWrite, filteringEvents, eventFilter, -1);
-    }
-
-    /**
-     * Draws the overview and detail overlay without network history.
-     */
-    public static void testDraw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            boolean filesystemWrite, boolean filteringEvents, String eventFilter,
-            int selectedFilesystem) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, new TimeSeriesBuffer(), gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, details, range, cursor, perCore, explainer, coreHistories,
-                selectedCore, coreCursors, filesystems, filesystemWrite, filteringEvents,
-                eventFilter, selectedFilesystem);
-    }
-
-    /**
-     * Draws the overview and detail overlay with an explicit selected filesystem index.
-     */
-    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            boolean filesystemWrite, boolean filteringEvents, String eventFilter,
-            int selectedFilesystem) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, networkTxHistory, gpuHistory, diskIoHistory, eventLog, error,
-                selectedCard, details, range, cursor, perCore, explainer, coreHistories,
-                selectedCore, coreCursors, filesystems, filesystemWrite, filteringEvents,
-                eventFilter, selectedFilesystem, false, false, 0);
-    }
-
-    /**
-     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay.
-     */
-    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            TimeSeriesBuffer gpuHistory,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            boolean filesystemWrite, boolean filteringEvents, String eventFilter,
-            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
-            int selectedEventIndex) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, networkTxHistory, RGpuSeries.ofUtilization(gpuHistory),
-                diskIoHistory, eventLog, error, selectedCard, details, range, cursor,
-                perCore, explainer, coreHistories, selectedCore, coreCursors, filesystems,
-                filesystemWrite, filteringEvents, eventFilter, selectedFilesystem,
-                eventsFocused, eventsOpen, selectedEventIndex);
-    }
-
     /** Display mode for the Disk I/O drill-in chart. */
     public enum FilesystemIoMode {
         BOTH, READ, WRITE;
@@ -448,66 +214,16 @@ public final class DashboardOverviewRenderer {
     }
 
     /**
-     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with full GPU series.
+     * Draws the dashboard overview, optional KPI detail overlay, or Events drill-in overlay.
      */
-    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            RGpuSeries gpuSeries,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            boolean filesystemWrite, boolean filteringEvents, String eventFilter,
-            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
-            int selectedEventIndex) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory, networkRxHistory,
-                networkTxHistory, gpuSeries, diskIoHistory, eventLog, error, selectedCard, details,
-                range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
-                filesystems, filesystemWrite ? FilesystemIoMode.WRITE : FilesystemIoMode.BOTH,
-                filteringEvents, eventFilter, selectedFilesystem, eventsFocused, eventsOpen,
-                selectedEventIndex);
-    }
-
-    /**
-     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with explicit Disk I/O mode.
-     */
-    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            RGpuSeries gpuSeries,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            FilesystemIoMode filesystemIoMode, boolean filteringEvents, String eventFilter,
-            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
-            int selectedEventIndex) {
-        draw(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory, networkRxHistory,
-                networkTxHistory, gpuSeries, diskIoHistory, eventLog, error, selectedCard, details,
-                range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
-                filesystems, filesystemIoMode, filteringEvents, eventFilter, selectedFilesystem,
-                eventsFocused, eventsOpen, selectedEventIndex, false);
-    }
-
-    /**
-     * Draws the overview, optional KPI detail overlay, or Events drill-in overlay with explicit sidebar toggle.
-     */
-    public static void draw(TextGraphics graphics, TerminalSize size, RDashboardSnapshot snapshot,
-            TimeSeriesBuffer cpuHistory, TimeSeriesBuffer memoryHistory, TimeSeriesBuffer swapHistory,
-            TimeSeriesBuffer networkRxHistory, TimeSeriesBuffer networkTxHistory,
-            RGpuSeries gpuSeries,
-            TimeSeriesBuffer diskIoHistory, EventLogBuffer eventLog, String error,
-            int selectedCard, boolean details, TimeSeriesBuffer.Range range, int cursor,
-            boolean perCore, boolean explainer, List<TimeSeriesBuffer> coreHistories,
-            int selectedCore, int[] coreCursors, List<RFilesystemSeries> filesystems,
-            FilesystemIoMode filesystemIoMode, boolean filteringEvents, String eventFilter,
-            int selectedFilesystem, boolean eventsFocused, boolean eventsOpen,
-            int selectedEventIndex, boolean eventsSidebarHidden) {
-        filesystems = filesystems == null ? List.of() : filesystems;
-        eventLog = eventLog == null ? new EventLogBuffer() : eventLog;
-        gpuSeries = gpuSeries == null ? RGpuSeries.empty() : gpuSeries;
-        filesystemIoMode = filesystemIoMode == null ? FilesystemIoMode.BOTH : filesystemIoMode;
+    public static void draw(
+            TextGraphics graphics,
+            TerminalSize size,
+            TelemetryView telemetry,
+            DashboardViewState state) {
+        TelemetryView t = telemetry == null ? TelemetryView.of(null) : telemetry;
+        DashboardViewState s = state == null ? DashboardViewState.initial() : state;
+        RDashboardSnapshot snapshot = t.snapshot();
         int width = size.getColumns();
         int height = size.getRows();
         graphics.setBackgroundColor(Theme.page());
@@ -519,18 +235,21 @@ public final class DashboardOverviewRenderer {
             return;
         }
         drawHeader(graphics, width, snapshot);
-        drawFooter(graphics, width, height - 1, filteringEvents && !eventsOpen, eventFilter);
-        drawOverview(graphics, size, snapshot, cpuHistory, memoryHistory, swapHistory,
-                networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, eventLog, error,
-                selectedCard, filesystems, eventFilter, eventsFocused, eventsSidebarHidden);
-        if (eventsOpen)
-            EventsOverlayRenderer.draw(graphics, width, height, eventLog, filteringEvents,
-                    eventFilter, selectedEventIndex);
-        else if (details) {
-            drawDetail(graphics, width, height - 1, snapshot, cpuHistory, memoryHistory,
-                    networkRxHistory, networkTxHistory, gpuSeries, diskIoHistory, selectedCard,
-                    range, cursor, perCore, explainer, coreHistories, selectedCore, coreCursors,
-                    filesystems, filesystemIoMode, selectedFilesystem);
+        drawFooter(graphics, width, height - 1, s.filteringEvents() && !s.eventsOpen(),
+                s.eventFilter(), s.touchMode());
+        drawOverview(graphics, size, snapshot, t.cpuHistory(), t.memoryHistory(), t.swapHistory(),
+                t.networkRxHistory(), t.networkTxHistory(), t.gpuSeries(), t.diskIoHistory(),
+                t.eventLog(), t.pageError(), s.selectedCard(), t.filesystemSeries(),
+                s.eventFilter(), s.eventsFocused(), s.eventsSidebarHidden());
+        if (s.eventsOpen()) {
+            EventsOverlayRenderer.draw(graphics, width, height, t.eventLog(),
+                    s.filteringEvents(), s.eventFilter(), s.selectedEventIndex(), s.touchMode());
+        } else if (s.details()) {
+            drawDetail(graphics, width, height - 1, snapshot, t.cpuHistory(), t.memoryHistory(),
+                    t.networkRxHistory(), t.networkTxHistory(), t.gpuSeries(), t.diskIoHistory(),
+                    s.selectedCard(), s.range(), s.cursor(), s.perCore(), s.explainer(),
+                    t.coreHistories(), s.selectedCore(), s.coreCursors(), t.filesystemSeries(),
+                    s.filesystemIoMode(), s.selectedFilesystem(), s.touchMode());
         }
     }
 
@@ -546,23 +265,24 @@ public final class DashboardOverviewRenderer {
             TimeSeriesBuffer diskIoHistory, int selectedCard,
             TimeSeriesBuffer.Range range, int cursor, boolean perCore, boolean explainer,
             List<TimeSeriesBuffer> coreHistories, int selectedCore, int[] coreCursors,
-            List<RFilesystemSeries> filesystems, FilesystemIoMode filesystemIoMode, int selectedFilesystem) {
+            List<RFilesystemSeries> filesystems, FilesystemIoMode filesystemIoMode,
+            int selectedFilesystem, boolean touchMode) {
         ROverviewCard card = cardAt(snapshot, selectedCard);
         if (card.filesystem() || card.moreFilesystems()) {
             drawFilesystemDetail(graphics, width, height,
                     detailFilesystems(snapshot, filesystems, card), card,
                     range, cursor, explainer, filesystemIoMode,
-                    card.filesystem() ? 0 : selectedFilesystem);
+                    card.filesystem() ? 0 : selectedFilesystem, touchMode);
             return;
         }
         if (card.kind() == ROverviewCard.Kind.GPU) {
             DashboardTileDetails.drawGpuDetail(graphics, width, height, snapshot, gpuSeries,
-                    range, cursor, explainer, rangeTabs(range), timeLabels(range));
+                    range, cursor, explainer, rangeTabs(range), timeLabels(range), touchMode);
             return;
         }
         TimeSeriesBuffer gpuHistory = gpuSeries == null ? null : gpuSeries.utilization();
         String label = card.detailLabel();
-        OverlayRect rect = computeOverlayRect(width, height);
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(width, height);
         boolean fullWidth = width < 100;
         int overlayWidth = rect.width();
         int overlayHeight = rect.height();
@@ -574,14 +294,13 @@ public final class DashboardOverviewRenderer {
         int fillHeight = fullWidth ? height - y : overlayHeight;
         graphics.fillRectangle(new TerminalPosition(x, y), new TerminalSize(overlayWidth, fillHeight), ' ');
         Panel.draw(graphics, x, y, overlayWidth, overlayHeight,
-                Shell.isTouchMode() ? label : label + "  ·  Esc close");
+                touchMode ? label : label + "  ·  Esc close");
         int innerX = x + 2;
         int innerW = overlayWidth - 4;
         TimeSeriesBuffer history = historyForCard(selectedCard, cpuHistory, memoryHistory,
                 networkRxHistory, gpuHistory, diskIoHistory);
         drawStatsBar(graphics, innerX, y + 2, innerW, snapshot, card, history,
                 networkTxHistory, selectedCard, range);
-        boolean touchMode = Shell.isTouchMode();
         drawRangePills(graphics, innerX, y + 3, innerW, range);
         if (selectedCard == 0)
             drawCpuModeTabs(graphics, innerX, y + 3, innerW, perCore, touchMode);
@@ -632,16 +351,29 @@ public final class DashboardOverviewRenderer {
         else {
             String coverage = history.coverageNote(range);
             if (network) {
-                LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
-                        chartUnit(selectedCard),
-                        new LineChart.Series("up", txSamples, Theme.netTxSeries(), false),
-                        new LineChart.Series("down", samples, Theme.netRxSeries(), false, Theme.netRxGradient()),
-                        max, cursor, compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
+                LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
+                        LineChart.ChartSpec.mirrored(
+                                        new LineChart.Series("up", txSamples, Theme.netTxSeries(), false),
+                                        new LineChart.Series("down", samples, Theme.netRxSeries(), false, Theme.netRxGradient()))
+                                .title(label)
+                                .unit(chartUnit(selectedCard))
+                                .maxValue(max)
+                                .cursor(cursor)
+                                .coverageNote(compact ? coverage : null)
+                                .xLabels(timeLabels(range))
+                                .braille(Theme.BRAILLE)
+                                .build());
             } else {
-                LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight, label,
-                        chartUnit(selectedCard), samples, max, seriesColor(selectedCard),
-                        gradientFor(selectedCard), cursor,
-                        compact ? coverage : null, timeLabels(range), Theme.BRAILLE);
+                LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
+                        LineChart.ChartSpec.single(samples, seriesColor(selectedCard), gradientFor(selectedCard))
+                                .title(label)
+                                .unit(chartUnit(selectedCard))
+                                .maxValue(max)
+                                .cursor(cursor)
+                                .coverageNote(compact ? coverage : null)
+                                .xLabels(timeLabels(range))
+                                .braille(Theme.BRAILLE)
+                                .build());
             }
             if (!compact) {
                 drawCardLegend(graphics, innerX, noteY, innerW, selectedCard, coverage);
@@ -795,8 +527,8 @@ public final class DashboardOverviewRenderer {
     private static void drawFilesystemDetail(TextGraphics graphics, int width, int height,
             List<RFilesystemSeries> filesystems, ROverviewCard card,
             TimeSeriesBuffer.Range range, int cursor, boolean explainer,
-            FilesystemIoMode mode, int selectedFilesystem) {
-        OverlayRect rect = computeOverlayRect(width, height);
+            FilesystemIoMode mode, int selectedFilesystem, boolean touchMode) {
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(width, height);
         String heading = card.moreFilesystems() ? "Other disks" : "Disk I/O";
         boolean fullWidth = width < 100;
         int overlayWidth = rect.width();
@@ -810,7 +542,6 @@ public final class DashboardOverviewRenderer {
         graphics.fillRectangle(new TerminalPosition(x, y), new TerminalSize(overlayWidth, fillHeight), ' ');
         int innerX = x + 2;
         int innerW = overlayWidth - 4;
-        boolean touchMode = Shell.isTouchMode();
         if (filesystems == null || filesystems.isEmpty()) {
             Panel.draw(graphics, x, y, overlayWidth, overlayHeight,
                     heading + "  ·  " + card.detailLabel() + (touchMode ? "" : "  ·  Esc close"));
@@ -863,21 +594,31 @@ public final class DashboardOverviewRenderer {
         if (mode == FilesystemIoMode.BOTH) {
             double max = diskScaleOver(readSamples, writeSamples,
                     LineChart.sampleCapacity(overlayWidth - 2, "MB/s", Theme.BRAILLE));
-            LineChart.drawMirrored(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
-                    filesystem.mountPoint() + " · read / write", "MB/s",
-                    new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
-                    new LineChart.Series("write", writeSamples, Theme.swapSeries(), false),
-                    max, cursor, null, timeLabels(range), Theme.BRAILLE);
+            LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
+                    LineChart.ChartSpec.mirrored(
+                                    new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
+                                    new LineChart.Series("write", writeSamples, Theme.swapSeries(), false))
+                            .title(filesystem.mountPoint() + " · read / write")
+                            .unit("MB/s")
+                            .maxValue(max)
+                            .cursor(cursor)
+                            .xLabels(timeLabels(range))
+                            .braille(Theme.BRAILLE)
+                            .build());
         } else {
             boolean write = mode == FilesystemIoMode.WRITE;
             double[] samples = write ? writeSamples : readSamples;
             String series = write ? "write" : "read";
             TextColor seriesColor = write ? Theme.swapSeries() : Theme.ioSeries();
             LineChart.draw(graphics, x + 1, chartY, overlayWidth - 2, chartHeight,
-                    filesystem.mountPoint() + " · " + series, "MB/s", samples,
-                    diskScaleOver(samples, LineChart.sampleCapacity(overlayWidth - 2, "MB/s", Theme.BRAILLE)),
-                    seriesColor, write ? null : Theme.ioGradient(), cursor, null,
-                    timeLabels(range), Theme.BRAILLE);
+                    LineChart.ChartSpec.single(samples, seriesColor, write ? null : Theme.ioGradient())
+                            .title(filesystem.mountPoint() + " · " + series)
+                            .unit("MB/s")
+                            .maxValue(diskScaleOver(samples, LineChart.sampleCapacity(overlayWidth - 2, "MB/s", Theme.BRAILLE)))
+                            .cursor(cursor)
+                            .xLabels(timeLabels(range))
+                            .braille(Theme.BRAILLE)
+                            .build());
         }
         int noteY = chartY + chartHeight;
         if (!compact) {
@@ -1154,10 +895,15 @@ public final class DashboardOverviewRenderer {
             int cursor = index < cursors.length ? cursors[index] : -1;
             String title = "Core " + index + (index == selectedCore ? " *" : "");
             if (actualHeight >= 6) {
-                LineChart.draw(graphics, cellX, cellY, actualWidth, actualHeight, title, "%",
-                        samples, axisMaximum(0, samples, actualWidth), Theme.cpuSeries(),
-                        Theme.cpuGradient(), cursor,
-                        null, timeLabels(range), Theme.BRAILLE);
+                LineChart.draw(graphics, cellX, cellY, actualWidth, actualHeight,
+                        LineChart.ChartSpec.single(samples, Theme.cpuSeries(), Theme.cpuGradient())
+                                .title(title)
+                                .unit("%")
+                                .maxValue(axisMaximum(0, samples, actualWidth))
+                                .cursor(cursor)
+                                .xLabels(timeLabels(range))
+                                .braille(Theme.BRAILLE)
+                                .build());
                 int leftEnd = cellX + title.length();
                 if (cursor >= 0 && cursor < samples.length && !Double.isNaN(samples[cursor])) {
                     String readout = "▸ cursor " + formatMetric(samples[cursor], 0);
@@ -1328,10 +1074,14 @@ public final class DashboardOverviewRenderer {
     }
 
     static DrillInControlHit hitTestDrillInControl(TerminalSize size, ROverviewCard card, int col, int row) {
-        OverlayRect rect = computeOverlayRect(size);
+        return hitTestDrillInControl(size, card, col, row, false);
+    }
+
+    static DrillInControlHit hitTestDrillInControl(
+            TerminalSize size, ROverviewCard card, int col, int row, boolean touchMode) {
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(size);
         if (rect == null)
             return null;
-        boolean touchMode = Shell.isTouchMode();
         boolean rowMatches = touchMode
                 ? row >= rect.y() + 2 && row <= rect.y() + 4
                 : row == rect.y() + 3;
@@ -1346,14 +1096,14 @@ public final class DashboardOverviewRenderer {
         if (col >= innerX + 11 && col < innerX + 15)
             return new RangeHit(TimeSeriesBuffer.Range.SIX_HOURS);
         if (card != null && card.kind() == ROverviewCard.Kind.CPU) {
-            int tx = cpuTabsStartX(innerX, innerW, Shell.isTouchMode());
+            int tx = cpuTabsStartX(innerX, innerW, touchMode);
             if (col >= tx + 5 && col < tx + 12)
                 return new CpuModeHit(false);
             if (col >= tx + 14 && col < tx + 24)
                 return new CpuModeHit(true);
         }
         if (card != null && (card.filesystem() || card.moreFilesystems())) {
-            int tx = diskTabsStartX(innerX, innerW, Shell.isTouchMode());
+            int tx = diskTabsStartX(innerX, innerW, touchMode);
             if (col >= tx + 5 && col < tx + 11)
                 return new DiskModeHit(FilesystemIoMode.BOTH);
             if (col >= tx + 11 && col < tx + 17)
@@ -1503,28 +1253,19 @@ public final class DashboardOverviewRenderer {
         return "up " + Math.max(1, minutes) + "m";
     }
 
-    private static void drawFooter(TextGraphics graphics, int width, int y, boolean filteringEvents, String eventFilter) {
-        graphics.setForegroundColor(Theme.hairline());
-        graphics.drawLine(0, y, width - 1, y, Theme.H);
-        if (!Shell.isTouchMode())
-            Dock.draw(graphics, 1, y, width - 2, DOCK_LABELS, 0);
-
-        String hints;
+    private static void drawFooter(
+            TextGraphics graphics, int width, int y, boolean filteringEvents, String eventFilter, boolean touchMode) {
+        String hints = null;
         if (filteringEvents)
             hints = "Filter events: " + (eventFilter == null ? "" : eventFilter) + "_   (Enter apply · Esc cancel)";
         else if (eventFilter != null && !eventFilter.isEmpty())
             hints = "Events: " + eventFilter + " (/ edit · Esc clear)   ←↑↓→ select  Click/Enter detail";
-        else if (Shell.isTouchMode())
-            return;
-        else
+        else if (!touchMode)
             hints = footerHint(Math.max(0, width - 26),
                     "←↑↓→ select  Click/Enter detail  e events  t theme  / filter  ? help  q quit",
                     "←↑↓→ select  Enter detail  e events  ? help  q quit");
-        int hintsX = Math.max(1, width - hints.length() - 1);
-        if (hintsX > 25) {
-            TextColor hintColor = filteringEvents ? Theme.accent() : Theme.inkMuted();
-            Theme.put(graphics, hintsX, y, hints.length(), hints, hintColor);
-        }
+        TextColor hintColor = filteringEvents ? Theme.accent() : Theme.inkMuted();
+        PageChrome.drawFooter(graphics, width, y, 0, touchMode, hints, hintColor);
     }
 
     private record TileSpec(
@@ -1609,17 +1350,27 @@ public final class DashboardOverviewRenderer {
             return;
         }
         if (spec.secondarySamples() != null) {
-            LineChart.drawCompactMirrored(graphics, ix, iy, iw, ih, spec.unit(),
-                    new LineChart.Series("up", spec.secondarySamples(), spec.secondarySeriesColor(), false),
-                    new LineChart.Series("down", spec.samples(), spec.seriesColor(), false,
-                            gradientForColor(spec.seriesColor())),
-                    spec.maxValue(),
-                    timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), Theme.BRAILLE);
+            LineChart.draw(graphics, ix, iy, iw, ih,
+                    LineChart.ChartSpec.mirrored(
+                                    new LineChart.Series("up", spec.secondarySamples(), spec.secondarySeriesColor(), false),
+                                    new LineChart.Series("down", spec.samples(), spec.seriesColor(), false,
+                                            gradientForColor(spec.seriesColor())))
+                            .compact()
+                            .unit(spec.unit())
+                            .maxValue(spec.maxValue())
+                            .xLabels(timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES))
+                            .braille(Theme.BRAILLE)
+                            .build());
             return;
         }
-        LineChart.drawCompact(graphics, ix, iy, iw, ih, spec.unit(), spec.samples(),
-                spec.maxValue(), spec.seriesColor(), gradientForColor(spec.seriesColor()),
-                timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), Theme.BRAILLE);
+        LineChart.draw(graphics, ix, iy, iw, ih,
+                LineChart.ChartSpec.single(spec.samples(), spec.seriesColor(), gradientForColor(spec.seriesColor()))
+                        .compact()
+                        .unit(spec.unit())
+                        .maxValue(spec.maxValue())
+                        .xLabels(timeLabels(TimeSeriesBuffer.Range.FIFTEEN_MINUTES))
+                        .braille(Theme.BRAILLE)
+                        .build());
     }
 
     private static Theme.Gradient gradientFor(int selectedCard) {

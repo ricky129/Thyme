@@ -16,6 +16,7 @@ import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
+import com.ricky.thyme.ui.PageChrome;
 import java.time.Instant;
 import java.io.IOException;
 import java.util.List;
@@ -37,8 +38,10 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(terminal)) {
                 screen.startScreen();
-                assertDoesNotThrow(() -> DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size,
-                        snapshot, cpu, memory, events, null));
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                        TelemetryView.builder(snapshot)
+                                .cpuHistory(cpu).memoryHistory(memory).eventLog(events).build(),
+                        DashboardViewState.initial()));
                 screen.refresh();
                 String text = terminalText(terminal);
                 assertTrue(text.contains("THYME"));
@@ -97,12 +100,12 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(terminal)) {
                 screen.startScreen();
-                DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, snapshot(),
-                        history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                        new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                        new EventLogBuffer(), null, 0, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, perCore, false,
-                        List.of(history(10)), 0, new int[]{-1});
+                DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                        TelemetryView.builder(snapshot())
+                                .cpuHistory(history(42)).memoryHistory(history(68))
+                                .coreHistories(List.of(history(10))).build(),
+                        DashboardViewState.builder()
+                                .details(true).perCore(perCore).coreCursors(new int[]{-1}).build());
                 screen.refresh();
                 assertTrue(terminalText(terminal).contains("Temp  54°C"),
                         "per-core=" + perCore);
@@ -116,8 +119,8 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, null,
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), new EventLogBuffer(), null);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.of(null), DashboardViewState.initial());
             screen.refresh();
             assertTrue(terminalText(terminal).contains("at least 48x15"));
         }
@@ -129,8 +132,10 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, snapshot(), history(42),
-                    history(68), null, null, null, new EventLogBuffer(), null, 4, true);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68)).build(),
+                    DashboardViewState.builder().selectedCard(4).details(true).build());
             screen.refresh();
             assertTrue(terminalText(terminal).contains("history unavailable for this metric"));
         }
@@ -142,11 +147,12 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, snapshot(), history(42),
-                    history(68), history(54), new TimeSeriesBuffer(), history(3),
-                    new EventLogBuffer(), null, 0, true,
-                    com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range.ONE_HOUR,
-                    -1, false, true);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68))
+                            .networkRxHistory(history(54)).diskIoHistory(history(3)).build(),
+                    DashboardViewState.builder()
+                            .details(true).range(TimeSeriesBuffer.Range.ONE_HOUR).explainer(true).build());
             screen.refresh();
             String text = terminalText(terminal);
             assertEquals(1, occurrences(text, "[1H]"));
@@ -166,8 +172,10 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal overviewTerminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(overviewTerminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, lowSnapshot,
-                    lowHistory, lowHistory, new EventLogBuffer(), null, 0, false);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.builder(lowSnapshot)
+                            .cpuHistory(lowHistory).memoryHistory(lowHistory).build(),
+                    DashboardViewState.initial());
             screen.refresh();
             String overviewText = terminalText(overviewTerminal);
             assertTrue(overviewText.contains("100%"));
@@ -177,8 +185,10 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal detailTerminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(detailTerminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.testDraw(screen.newTextGraphics(), size, lowSnapshot,
-                    lowHistory, lowHistory, new EventLogBuffer(), null, 0, true);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.builder(lowSnapshot)
+                            .cpuHistory(lowHistory).memoryHistory(lowHistory).build(),
+                    DashboardViewState.builder().details(true).build());
             screen.refresh();
             String detailText = terminalText(detailTerminal);
             assertTrue(detailText.contains("100%"));
@@ -218,12 +228,12 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, rich,
-                    history(8), history(69), history(12), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    gpuSeries, new TimeSeriesBuffer(), new EventLogBuffer(), null, 0, false,
-                    TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, false,
-                    coreHistories, 0, new int[]{-1, -1, -1, -1}, List.of(), false, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.builder(rich)
+                            .cpuHistory(history(8)).memoryHistory(history(69)).swapHistory(history(12))
+                            .gpuSeries(gpuSeries).coreHistories(coreHistories).build(),
+                    DashboardViewState.builder()
+                            .coreCursors(new int[]{-1, -1, -1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(terminal);
             // CPU total-mode homepage details
@@ -251,12 +261,13 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal gpuDetail = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(gpuDetail)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, rich,
-                    history(8), history(69), history(12), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    gpuSeries, new TimeSeriesBuffer(), new EventLogBuffer(), null, 3, true,
-                    TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 0, false, false,
-                    coreHistories, 0, new int[]{-1, -1, -1, -1}, List.of(), false, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                    TelemetryView.builder(rich)
+                            .cpuHistory(history(8)).memoryHistory(history(69)).swapHistory(history(12))
+                            .gpuSeries(gpuSeries).coreHistories(coreHistories).build(),
+                    DashboardViewState.builder()
+                            .selectedCard(3).details(true).cursor(0)
+                            .coreCursors(new int[]{-1, -1, -1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(gpuDetail);
             assertTrue(text.contains("GeForce GTX 1050"));
@@ -288,13 +299,10 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal focusedTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(focusedTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
-                    history(42), history(68), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], List.of(), false, false, "", -1,
-                    true, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68)).eventLog(events).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).eventsFocused(true).build());
             screen.refresh();
             String focusedText = terminalText(focusedTerm);
             assertTrue(focusedText.contains("▸ Failed events"));
@@ -305,13 +313,11 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal overlayTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(overlayTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
-                    history(42), history(68), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], List.of(), false, false, "", -1,
-                    true, true, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68)).eventLog(events).build(),
+                    DashboardViewState.builder()
+                            .selectedFilesystem(-1).eventsFocused(true).eventsOpen(true).build());
             screen.refresh();
             String text = terminalText(overlayTerm);
             assertTrue(text.contains("Events  ·  Esc close"));
@@ -343,12 +349,11 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal homeTerm = new DefaultVirtualTerminal(compactHome);
         try (Screen screen = new TerminalScreen(homeTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), compactHome, snap,
-                    history(8), history(69), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, coreHistories, 0, new int[]{-1, -1, -1, -1}, List.of(), false,
-                    false, "", -1, false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), compactHome,
+                    TelemetryView.builder(snap)
+                            .cpuHistory(history(8)).memoryHistory(history(69)).coreHistories(coreHistories).build(),
+                    DashboardViewState.builder()
+                            .coreCursors(new int[]{-1, -1, -1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(homeTerm);
             assertTrue(text.contains("CPU") && text.contains("2.6 GHz"),
@@ -363,12 +368,12 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal drillTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(drillTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
-                    history(8), history(69), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    true, false, coreHistories, 2, new int[]{-1, -1, -1, -1}, List.of(), false,
-                    false, "", -1, false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snap)
+                            .cpuHistory(history(8)).memoryHistory(history(69)).coreHistories(coreHistories).build(),
+                    DashboardViewState.builder()
+                            .details(true).perCore(true).selectedCore(2)
+                            .coreCursors(new int[]{-1, -1, -1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(drillTerm);
             assertTrue(text.contains("2.4 GHz") && text.contains("2.6 GHz")
@@ -383,12 +388,12 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal compactDrill = new DefaultVirtualTerminal(compactSize);
             try (Screen screen = new TerminalScreen(compactDrill)) {
                 screen.startScreen();
-                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), compactSize, snap,
-                        history(8), history(69), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                        new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                        new EventLogBuffer(), null, 0, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                        true, false, coreHistories, 1, new int[]{-1, -1, -1, -1}, List.of(), false,
-                        false, "", -1, false, false, 0));
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), compactSize,
+                        TelemetryView.builder(snap)
+                                .cpuHistory(history(8)).memoryHistory(history(69)).coreHistories(coreHistories).build(),
+                        DashboardViewState.builder()
+                                .details(true).perCore(true).selectedCore(1)
+                                .coreCursors(new int[]{-1, -1, -1, -1}).selectedFilesystem(-1).build()));
                 screen.refresh();
                 String text = terminalText(compactDrill);
                 assertTrue(text.contains("2.4 GHz") || text.contains("2.4G"),
@@ -405,12 +410,13 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal noFreqTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(noFreqTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, noFreqSnap,
-                    history(10), history(50), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    true, false, List.of(history(10), history(10)), 0, new int[]{-1, -1}, List.of(),
-                    false, false, "", -1, false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(noFreqSnap)
+                            .cpuHistory(history(10)).memoryHistory(history(50))
+                            .coreHistories(List.of(history(10), history(10))).build(),
+                    DashboardViewState.builder()
+                            .details(true).perCore(true)
+                            .coreCursors(new int[]{-1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(noFreqTerm);
             assertFalse(text.contains("0 MHz"));
@@ -437,12 +443,12 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal wideTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(wideTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, oneDiskSnap,
-                    history(42), history(68), new TimeSeriesBuffer(), history(100.0),
-                    history(10.0), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], oneSeries, false, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(oneDiskSnap)
+                            .cpuHistory(history(42)).memoryHistory(history(68))
+                            .networkRxHistory(history(100.0)).networkTxHistory(history(10.0))
+                            .filesystemSeries(oneSeries).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(wideTerm);
             assertTrue(text.contains("↓ 100 Mbps") && text.contains("↑10.0 Mbps"),
@@ -460,12 +466,11 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal compactTerm = new DefaultVirtualTerminal(compact);
             try (Screen screen = new TerminalScreen(compactTerm)) {
                 screen.startScreen();
-                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), compact, oneDiskSnap,
-                        history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                        new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                        new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                        false, false, List.of(), 0, new int[0], oneSeries, false, false, "", -1,
-                        false, false, 0));
+                assertDoesNotThrow(() -> DashboardOverviewRenderer.draw(screen.newTextGraphics(), compact,
+                        TelemetryView.builder(oneDiskSnap)
+                                .cpuHistory(history(42)).memoryHistory(history(68))
+                                .filesystemSeries(oneSeries).build(),
+                        DashboardViewState.builder().selectedFilesystem(-1).build()));
                 screen.refresh();
                 String text = terminalText(compactTerm);
                 assertTrue(text.contains("Disk /"), "Compact disk tile at " + compact + " must keep mount label");
@@ -484,12 +489,11 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal partialTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(partialTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, writeOnlySnap,
-                    history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], writeOnlySeries, false, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(writeOnlySnap)
+                            .cpuHistory(history(42)).memoryHistory(history(68))
+                            .filesystemSeries(writeOnlySeries).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(partialTerm);
             assertTrue(text.contains("▲n/a") && text.contains("▼ 3.5 MB/s · Lat  0.0ms"),
@@ -508,12 +512,11 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal noIoTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(noIoTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, noIoSnap,
-                    history(42), history(68), new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], noIoSeries, false, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(noIoSnap)
+                            .cpuHistory(history(42)).memoryHistory(history(68))
+                            .filesystemSeries(noIoSeries).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(noIoTerm);
             assertTrue(text.contains("Disk /empty · n/a"));
@@ -541,12 +544,12 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(term)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
-                    history(20), history(50), new TimeSeriesBuffer(),
-                    history(1000.0), history(2000.0), RGpuSeries.empty(), history(1500.0),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], fsSeries,
-                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1, false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snap)
+                            .cpuHistory(history(20)).memoryHistory(history(50))
+                            .networkRxHistory(history(1000.0)).networkTxHistory(history(2000.0))
+                            .diskIoHistory(history(1500.0)).filesystemSeries(fsSeries).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(term);
             assertTrue(text.contains("1.0 Gbps"), "125 MB/s network must display as 1.0 Gbps");
@@ -592,12 +595,12 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(term)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
-                    history(20), history(50), new TimeSeriesBuffer(),
-                    history(999.7), history(0.0), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 2, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], List.of(),
-                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1, false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snap)
+                            .cpuHistory(history(20)).memoryHistory(history(50))
+                            .networkRxHistory(history(999.7)).networkTxHistory(history(0.0)).build(),
+                    DashboardViewState.builder()
+                            .selectedCard(2).details(true).selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(term);
             assertTrue(text.contains("1 Gbps"), "999.7 Mbps peak must use 1 Gbps scale");
@@ -622,12 +625,11 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal diskTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(diskTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, diskSnap,
-                    history(20), history(50), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 4, true, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], fsSeries,
-                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", 0, false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(diskSnap)
+                            .cpuHistory(history(20)).memoryHistory(history(50))
+                            .filesystemSeries(fsSeries).build(),
+                    DashboardViewState.builder().selectedCard(4).details(true).build());
             screen.refresh();
             String text = terminalText(diskTerm);
             assertTrue(text.contains("200 MB/s") && text.contains("150 MB/s")
@@ -679,14 +681,16 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
             try (Screen screen = new TerminalScreen(term)) {
                 screen.startScreen();
-                DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snap,
-                        history(c[0]), history(50), new TimeSeriesBuffer(),
-                        history(c[3] * 8 / 1_000_000.0), history(c[4] * 8 / 1_000_000.0),
-                        RGpuSeries.empty(), history(c[5] + c[6]),
-                        new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                        false, false, List.of(history(c[0]), history(c[0])), 0, new int[]{-1, -1},
-                        fsSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                        false, false, 0);
+                DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                        TelemetryView.builder(snap)
+                                .cpuHistory(history(c[0])).memoryHistory(history(50))
+                                .networkRxHistory(history(c[3] * 8 / 1_000_000.0))
+                                .networkTxHistory(history(c[4] * 8 / 1_000_000.0))
+                                .diskIoHistory(history(c[5] + c[6]))
+                                .coreHistories(List.of(history(c[0]), history(c[0])))
+                                .filesystemSeries(fsSeries).build(),
+                        DashboardViewState.builder()
+                                .coreCursors(new int[]{-1, -1}).selectedFilesystem(-1).build());
                 screen.refresh();
 
                 String cpuRow = rowText(term, 2);
@@ -760,13 +764,13 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal idleTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(idleTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, idleSnap,
-                    history(10), history(50), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(history(10), history(10)), 0, new int[]{-1, -1},
-                    idleSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(idleSnap)
+                            .cpuHistory(history(10)).memoryHistory(history(50))
+                            .coreHistories(List.of(history(10), history(10)))
+                            .filesystemSeries(idleSeries).build(),
+                    DashboardViewState.builder()
+                            .coreCursors(new int[]{-1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
 
             int diskRowIdx = findRowIndexContaining(idleTerm, "Disk /");
@@ -825,13 +829,13 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal hotTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(hotTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, hotSnap,
-                    history(10), history(50), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(), RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(history(10), history(10)), 0, new int[]{-1, -1},
-                    hotSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                    false, false, 0);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(hotSnap)
+                            .cpuHistory(history(10)).memoryHistory(history(50))
+                            .coreHistories(List.of(history(10), history(10)))
+                            .filesystemSeries(hotSeries).build(),
+                    DashboardViewState.builder()
+                            .coreCursors(new int[]{-1, -1}).selectedFilesystem(-1).build());
             screen.refresh();
 
             int diskRowIdx = findRowIndexContaining(hotTerm, "Disk /");
@@ -910,13 +914,14 @@ class DashboardOverviewRendererTest {
             DefaultVirtualTerminal term = new DefaultVirtualTerminal(size);
             try (Screen screen = new TerminalScreen(term)) {
                 screen.startScreen();
-                DashboardOverviewRenderer.draw(screen.newTextGraphics(), size, snap,
-                        history(14), history(50), history(25),
-                        history(0.0), history(0.0), RGpuSeries.empty(), history(0.0),
-                        new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                        false, false, coreHist, 0, new int[]{-1, -1, -1, -1},
-                        fsSeries, DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                        false, false, 0);
+                DashboardOverviewRenderer.draw(screen.newTextGraphics(), size,
+                        TelemetryView.builder(snap)
+                                .cpuHistory(history(14)).memoryHistory(history(50)).swapHistory(history(25))
+                                .networkRxHistory(history(0.0)).networkTxHistory(history(0.0))
+                                .diskIoHistory(history(0.0))
+                                .coreHistories(coreHist).filesystemSeries(fsSeries).build(),
+                        DashboardViewState.builder()
+                                .coreCursors(new int[]{-1, -1, -1, -1}).selectedFilesystem(-1).build());
                 screen.refresh();
 
                 String fullText = terminalText(term);
@@ -1014,7 +1019,7 @@ class DashboardOverviewRendererTest {
     @Test
     void hitTestDrillInControlDetectsRangePillsAndCpuAndDiskModeTabs() {
         TerminalSize size = new TerminalSize(120, 40);
-        DashboardOverviewRenderer.OverlayRect rect = DashboardOverviewRenderer.computeOverlayRect(size);
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(size);
         int innerX = rect.x() + 2;
         int innerW = rect.width() - 4;
         int row = rect.y() + 3;
@@ -1049,14 +1054,10 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal emptyTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(emptyTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
-                    history(42), history(68), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    new EventLogBuffer(), null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], List.of(),
-                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                    false, false, 0, false);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68)).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).build());
             screen.refresh();
             assertFalse(terminalText(emptyTerm).contains("Failed events"));
         }
@@ -1067,14 +1068,11 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal hiddenTerm = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(hiddenTerm)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
-                    history(42), history(68), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], List.of(),
-                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                    false, false, 0, true);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68)).eventLog(events).build(),
+                    DashboardViewState.builder()
+                            .selectedFilesystem(-1).eventsSidebarHidden(true).build());
             screen.refresh();
             assertFalse(terminalText(hiddenTerm).contains("Failed events"));
         }
@@ -1083,7 +1081,7 @@ class DashboardOverviewRendererTest {
     @Test
     void eventsOverlayHitTestDetectsFilterAndClearButtons() {
         TerminalSize size = new TerminalSize(120, 35);
-        DashboardOverviewRenderer.OverlayRect rect = DashboardOverviewRenderer.computeOverlayRect(size);
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(size);
         int ix = rect.x() + 2;
         int iw = rect.width() - 4;
         int row = rect.y() + 2;
@@ -1110,14 +1108,10 @@ class DashboardOverviewRendererTest {
         DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
         try (Screen screen = new TerminalScreen(term)) {
             screen.startScreen();
-            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
-                    history(42), history(68), new TimeSeriesBuffer(),
-                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
-                    RGpuSeries.empty(), new TimeSeriesBuffer(),
-                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
-                    false, false, List.of(), 0, new int[0], List.of(),
-                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
-                    false, false, 0, false);
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide,
+                    TelemetryView.builder(snapshot())
+                            .cpuHistory(history(42)).memoryHistory(history(68)).eventLog(events).build(),
+                    DashboardViewState.builder().selectedFilesystem(-1).build());
             screen.refresh();
             String text = terminalText(term);
             assertTrue(text.contains("[x]"));

@@ -17,6 +17,7 @@ import com.ricky.thyme.feature.telemetry.FileViewerPresence;
 import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import com.ricky.thyme.ui.Shell;
 import com.ricky.thyme.ui.PageRegistry;
+import com.ricky.thyme.ui.UiContext;
 import oshi.util.GlobalConfig;
 
 import java.io.IOException;
@@ -72,7 +73,6 @@ public final class ServerMain {
         Path sysRoot = Path.of("/sys");
         GlobalConfig.set(GlobalConfig.OSHI_UTIL_PROC_PATH, hostRoot.resolve("proc"));
         GlobalConfig.set(GlobalConfig.OSHI_UTIL_SYS_PATH, sysRoot);
-        Shell.setTouchMode(options.touch());
 
         IViewerPresence viewerPresence = options.viewerFile() == null
                 ? IViewerPresence.ALWAYS_ACTIVE
@@ -83,13 +83,14 @@ public final class ServerMain {
         var gpuProvider = new OshiGpuProvider();
         var serviceProvider = new ServiceProvider(runner);
         var telemetry = new TelemetryService(
-                new OshiCpuProvider(),
-                new OshiMemoryProvider(),
-                gpuProvider,
-                diskProvider,
-                serviceProvider,
-                new OshiHostProvider(),
-                new LinuxNetworkProvider(hostRoot),
+                TelemetryService.Providers.of(
+                        new OshiCpuProvider(),
+                        new OshiMemoryProvider(),
+                        gpuProvider,
+                        diskProvider,
+                        serviceProvider,
+                        new OshiHostProvider(),
+                        new LinuxNetworkProvider(hostRoot)),
                 viewerPresence);
         var dashboard = new DashboardPage(telemetry, options.shared());
         var containers = new ContainerPage(
@@ -97,13 +98,18 @@ public final class ServerMain {
                 ContainerIconCache.defaultCache(),
                 viewerPresence,
                 options.readOnly());
+        var uiContext = new UiContext(options.touch(), seq -> {
+            System.out.print(seq);
+            System.out.flush();
+        });
         var shellOptions = new Shell.Options(
                 !options.shared(),
                 viewerPresence,
                 background -> {
                     telemetry.triggerImmediateHeavyRefresh(background);
                     containers.onViewerAttached();
-                });
+                },
+                uiContext);
         new Shell(new PageRegistry(List.of(
                 new PageRegistry.Entry("overview", dashboard),
                 new PageRegistry.Entry("containers", containers))), shellOptions).run();

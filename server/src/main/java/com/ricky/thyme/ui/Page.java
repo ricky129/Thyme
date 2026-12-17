@@ -8,6 +8,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public abstract class Page implements AutoCloseable {
     private final AtomicBoolean dirty = new AtomicBoolean(true);
+    private volatile UiContext uiContext = UiContext.DEFAULT;
+
+    public final void setUiContext(UiContext uiContext) {
+        this.uiContext = uiContext == null ? UiContext.DEFAULT : uiContext;
+    }
+
+    protected final UiContext uiContext() {
+        return uiContext;
+    }
 
     public abstract String title();
 

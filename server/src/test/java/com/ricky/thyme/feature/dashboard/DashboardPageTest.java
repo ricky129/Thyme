@@ -19,6 +19,7 @@ import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.network.RNetworkSnapshot;
 import com.ricky.thyme.feature.services.ServiceProvider;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
+import com.ricky.thyme.ui.PageChrome;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
@@ -31,30 +32,30 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
 
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(1, page.testSelectedCard());
+        assertEquals(1, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(3, page.testSelectedCard());
+        assertEquals(3, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(4, page.testSelectedCard());
+        assertEquals(4, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowUp));
-        assertEquals(3, page.testSelectedCard());
+        assertEquals(3, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowLeft));
-        assertEquals(2, page.testSelectedCard());
+        assertEquals(2, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowUp));
-        assertEquals(0, page.testSelectedCard());
+        assertEquals(0, page.viewState().selectedCard());
 
         page.handleKey(new KeyStroke('j', false, false));
-        assertEquals(2, page.testSelectedCard());
+        assertEquals(2, page.viewState().selectedCard());
         page.handleKey(new KeyStroke('j', false, false));
-        assertEquals(4, page.testSelectedCard());
+        assertEquals(4, page.viewState().selectedCard());
         page.handleKey(new KeyStroke('k', false, false));
-        assertEquals(2, page.testSelectedCard());
+        assertEquals(2, page.viewState().selectedCard());
         page.handleKey(new KeyStroke('l', false, false));
-        assertEquals(3, page.testSelectedCard());
+        assertEquals(3, page.viewState().selectedCard());
         page.handleKey(new KeyStroke('h', false, false));
-        assertEquals(2, page.testSelectedCard());
+        assertEquals(2, page.viewState().selectedCard());
         page.handleKey(new KeyStroke('k', false, false));
-        assertEquals(0, page.testSelectedCard());
+        assertEquals(0, page.viewState().selectedCard());
     }
 
     @Test
@@ -62,9 +63,9 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
 
         page.handleKey(new KeyStroke(KeyType.Enter));
-        assertEquals(true, page.testShowingDetails());
+        assertEquals(true, page.viewState().details());
         page.handleKey(new KeyStroke(KeyType.Escape));
-        assertEquals(false, page.testShowingDetails());
+        assertEquals(false, page.viewState().details());
     }
 
     @Test
@@ -72,11 +73,11 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
         page.handleKey(new KeyStroke(KeyType.Enter));
         page.handleKey(new KeyStroke(']', false, false));
-        assertEquals(com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range.ONE_HOUR, page.testDetailRange());
+        assertEquals(com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range.ONE_HOUR, page.viewState().range());
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertEquals(true, page.testPerCoreSelected());
+        assertEquals(true, page.viewState().perCore());
         page.handleKey(new KeyStroke(KeyType.Escape));
-        assertEquals(false, page.testShowingDetails());
+        assertEquals(false, page.viewState().details());
     }
 
     @Test
@@ -93,16 +94,16 @@ class DashboardPageTest {
     void arrowsMoveBetweenDrillInsWhileOpen() {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
         page.handleKey(new KeyStroke(KeyType.Enter));
-        assertEquals(true, page.testShowingDetails());
+        assertEquals(true, page.viewState().details());
 
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(1, page.testSelectedCard());
+        assertEquals(1, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowLeft));
-        assertEquals(0, page.testSelectedCard());
+        assertEquals(0, page.viewState().selectedCard());
 
         // Clamped at the first drill-in.
         page.handleKey(new KeyStroke(KeyType.ArrowLeft));
-        assertEquals(0, page.testSelectedCard());
+        assertEquals(0, page.viewState().selectedCard());
     }
 
     @Test
@@ -116,110 +117,110 @@ class DashboardPageTest {
     @Test
     void filesystemDrillInIsScopedToItsOwnMount() {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
-        page.updateSnapshot(null, null, null, new RDiskSnapshot(List.of(), List.of(
+        page.telemetry().updateSnapshot(null, null, null, new RDiskSnapshot(List.of(), List.of(
                 filesystem("/home"), filesystem("/"), filesystem("/media/usb"))), null, Map.of());
 
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(4, page.testSelectedCard());
+        assertEquals(4, page.viewState().selectedCard());
 
         page.handleKey(new KeyStroke(KeyType.Enter));
-        assertTrue(page.testShowingDetails());
-        assertEquals(0, page.testSelectedFilesystem());
+        assertTrue(page.viewState().details());
+        assertEquals(0, page.viewState().selectedFilesystem());
 
         // Tab cycles Both -> Read -> Write -> Both inside the disk drill-in.
-        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.testFilesystemIoMode());
-        assertFalse(page.testFilesystemWriteSelected());
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.viewState().filesystemIoMode());
+        assertFalse((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.testFilesystemIoMode());
-        assertFalse(page.testFilesystemWriteSelected());
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.viewState().filesystemIoMode());
+        assertFalse((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.WRITE, page.testFilesystemIoMode());
-        assertTrue(page.testFilesystemWriteSelected());
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.WRITE, page.viewState().filesystemIoMode());
+        assertTrue((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.testFilesystemIoMode());
-        assertFalse(page.testFilesystemWriteSelected());
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.BOTH, page.viewState().filesystemIoMode());
+        assertFalse((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
 
         // ↑/↓ do not switch filesystems in a single-mount drill-in.
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(0, page.testSelectedFilesystem());
+        assertEquals(0, page.viewState().selectedFilesystem());
 
         // ←/→ move to the previous/next drill-in.
         page.handleKey(new KeyStroke(KeyType.ArrowLeft));
-        assertEquals(3, page.testSelectedCard());
+        assertEquals(3, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(5, page.testSelectedCard());
+        assertEquals(5, page.viewState().selectedCard());
 
         page.handleKey(new KeyStroke(KeyType.Escape));
-        assertFalse(page.testShowingDetails());
-        assertEquals(5, page.testSelectedCard());
+        assertFalse(page.viewState().details());
+        assertEquals(5, page.viewState().selectedCard());
     }
 
     @Test
     void moreFilesystemsDrillInCyclesTheOverflowMounts() {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
-        page.updateSnapshot(null, null, null, new RDiskSnapshot(List.of(), List.of(
+        page.telemetry().updateSnapshot(null, null, null, new RDiskSnapshot(List.of(), List.of(
                 filesystem("/"), filesystem("/home"), filesystem("/media/usb"),
                 filesystem("/mnt/a"))), null, Map.of());
 
         for (int index = 0; index < 6; index++)
             page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(6, page.testSelectedCard());
+        assertEquals(6, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.Enter));
-        assertTrue(page.testShowingDetails());
-        assertEquals(0, page.testSelectedFilesystem());
+        assertTrue(page.viewState().details());
+        assertEquals(0, page.viewState().selectedFilesystem());
 
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(1, page.testSelectedFilesystem());
+        assertEquals(1, page.viewState().selectedFilesystem());
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(1, page.testSelectedFilesystem());
+        assertEquals(1, page.viewState().selectedFilesystem());
         page.handleKey(new KeyStroke('k', false, false));
-        assertEquals(0, page.testSelectedFilesystem());
+        assertEquals(0, page.viewState().selectedFilesystem());
 
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.testFilesystemIoMode());
+        assertEquals(DashboardOverviewRenderer.FilesystemIoMode.READ, page.viewState().filesystemIoMode());
         page.handleKey(new KeyStroke(KeyType.Tab));
-        assertTrue(page.testFilesystemWriteSelected());
+        assertTrue((page.viewState().filesystemIoMode() == DashboardOverviewRenderer.FilesystemIoMode.WRITE));
     }
 
     @Test
     void navigatesTheSixAndSevenTileCollages() {
         DashboardPage seven = DashboardPage.testCreate(null, null, null, null, null, null);
-        seven.updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
+        seven.telemetry().updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
         seven.handleKey(new KeyStroke(KeyType.ArrowDown));
         seven.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(4, seven.testSelectedCard());
+        assertEquals(4, seven.viewState().selectedCard());
         seven.handleKey(new KeyStroke(KeyType.ArrowRight));
         seven.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(6, seven.testSelectedCard());
+        assertEquals(6, seven.viewState().selectedCard());
         seven.handleKey(new KeyStroke(KeyType.ArrowUp));
-        assertEquals(3, seven.testSelectedCard());
+        assertEquals(3, seven.viewState().selectedCard());
         seven.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(5, seven.testSelectedCard());
+        assertEquals(5, seven.viewState().selectedCard());
         seven.handleKey(new KeyStroke(KeyType.ArrowUp));
         seven.handleKey(new KeyStroke(KeyType.ArrowLeft));
-        assertEquals(2, seven.testSelectedCard());
+        assertEquals(2, seven.viewState().selectedCard());
         seven.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(4, seven.testSelectedCard());
+        assertEquals(4, seven.viewState().selectedCard());
         seven.handleKey(new KeyStroke(KeyType.ArrowUp));
-        assertEquals(2, seven.testSelectedCard());
+        assertEquals(2, seven.viewState().selectedCard());
 
         DashboardPage six = DashboardPage.testCreate(null, null, null, null, null, null);
-        six.updateSnapshot(null, null, null, new RDiskSnapshot(List.of(), List.of(
+        six.telemetry().updateSnapshot(null, null, null, new RDiskSnapshot(List.of(), List.of(
                 filesystem("/"), filesystem("/home"))), null, Map.of());
         six.handleKey(new KeyStroke(KeyType.ArrowRight));
         six.handleKey(new KeyStroke(KeyType.ArrowDown));
         six.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(5, six.testSelectedCard());
+        assertEquals(5, six.viewState().selectedCard());
         six.handleKey(new KeyStroke(KeyType.ArrowUp));
-        assertEquals(3, six.testSelectedCard());
+        assertEquals(3, six.viewState().selectedCard());
     }
 
     @Test
     void rendersNetworkRatesFromTheSnapshot() throws IOException {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
-        page.updateSnapshot(null, null, null, null, null, Map.of(), null,
+        page.telemetry().updateSnapshot(null, null, null, null, null, Map.of(), null,
                 new RNetworkSnapshot(1024.0 * 1024, 512.0 * 1024, List.of()));
         TerminalSize size = new TerminalSize(120, 35);
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
@@ -240,18 +241,18 @@ class DashboardPageTest {
     @Test
     void clampsCardSelectionToSevenCollageTilesWithManyFilesystems() {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
-        page.updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
+        page.telemetry().updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
 
         for (int index = 0; index < 20; index++)
             page.handleKey(new KeyStroke(KeyType.ArrowRight));
 
-        assertEquals(6, page.testSelectedCard());
+        assertEquals(6, page.viewState().selectedCard());
     }
 
     @Test
     void mouseClickOpensTileDrillInAndClickOutsideOrOnBorderCloses() throws IOException {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
-        page.updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
+        page.telemetry().updateSnapshot(null, null, null, diskWithFilesystems(), null, Map.of());
         TerminalSize size = new TerminalSize(120, 35);
         DefaultVirtualTerminal terminal = new DefaultVirtualTerminal(size);
         try (Screen screen = new TerminalScreen(terminal)) {
@@ -262,23 +263,23 @@ class DashboardPageTest {
         for (DashboardOverviewRenderer.TileRect tile : DashboardOverviewRenderer.computeTiles(size, 7, false)) {
             page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                     new TerminalPosition(tile.x() + 2, tile.y() + 2)));
-            assertTrue(page.testShowingDetails());
-            assertEquals(tile.cardIndex(), page.testSelectedCard());
+            assertTrue(page.viewState().details());
+            assertEquals(tile.cardIndex(), page.viewState().selectedCard());
 
-            DashboardOverviewRenderer.OverlayRect overlay =
-                    DashboardOverviewRenderer.computeOverlayRect(size);
+            PageChrome.OverlayRect overlay =
+                    PageChrome.computeOverlayRect(size);
             page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                     new TerminalPosition(overlay.x() + 2, overlay.y())));
-            assertFalse(page.testShowingDetails());
+            assertFalse(page.viewState().details());
         }
 
         // Clicking a tile, then clicking outside the overlay closes it.
         DashboardOverviewRenderer.TileRect first = DashboardOverviewRenderer.computeTiles(size, 7).get(0);
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                 new TerminalPosition(first.x() + 2, first.y() + 2)));
-        assertTrue(page.testShowingDetails());
+        assertTrue(page.viewState().details());
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(0, 0)));
-        assertFalse(page.testShowingDetails());
+        assertFalse(page.viewState().details());
 
         // Clicking outside tiles (header), right-click, or release does not open a KPI drill-in.
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(10, 0)));
@@ -286,7 +287,7 @@ class DashboardPageTest {
                 new TerminalPosition(first.x() + 2, first.y() + 2)));
         page.handleKey(new MouseAction(MouseActionType.CLICK_RELEASE, 1,
                 new TerminalPosition(first.x() + 2, first.y() + 2)));
-        assertFalse(page.testShowingDetails());
+        assertFalse(page.viewState().details());
     }
 
     @Test
@@ -325,7 +326,7 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null,
                 new ServiceProvider((command, timeout) -> nextResult.get()), null);
 
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(0, page.testEventLog().size());
 
         nextResult.set(new ICommandRunner.Result(
@@ -337,7 +338,7 @@ class DashboardPageTest {
                 ]
                 """,
                 ""));
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(1, page.testEventLog().size());
         assertEquals(EventLogBuffer.Severity.CRITICAL, page.testEventLog().snapshot().get(0).severity());
         assertEquals("Service nginx.service failed", page.testEventLog().snapshot().get(0).message());
@@ -348,7 +349,7 @@ class DashboardPageTest {
                 [{"unit":"nginx.service","load":"loaded","active":"active","sub":"running","description":"Web"}]
                 """,
                 ""));
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(2, page.testEventLog().size());
         assertEquals(EventLogBuffer.Severity.GOOD, page.testEventLog().snapshot().get(1).severity());
         assertEquals("Service nginx.service recovered", page.testEventLog().snapshot().get(1).message());
@@ -359,13 +360,13 @@ class DashboardPageTest {
                 [{"unit":"foo.service","load":"loaded","active":"failed","sub":"failed","description":"Foo"}]
                 """,
                 ""));
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(3, page.testEventLog().size());
         assertEquals(EventLogBuffer.Severity.CRITICAL, page.testEventLog().snapshot().get(2).severity());
         assertEquals("Service foo.service failed", page.testEventLog().snapshot().get(2).message());
 
         nextResult.set(new ICommandRunner.Result(0, "[]", ""));
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(4, page.testEventLog().size());
         assertEquals(EventLogBuffer.Severity.GOOD, page.testEventLog().snapshot().get(3).severity());
         assertEquals("Service foo.service recovered", page.testEventLog().snapshot().get(3).message());
@@ -378,14 +379,14 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(null, null, null, null,
                 new ServiceProvider((command, timeout) -> nextResult.get()), null);
 
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(1, page.testEventLog().size());
         assertEquals(EventLogBuffer.Severity.CRITICAL, page.testEventLog().snapshot().get(0).severity());
         assertEquals("Services provider error: systemctl: systemctl failed",
                 page.testEventLog().snapshot().get(0).message());
 
         nextResult.set(new ICommandRunner.Result(0, "[]", ""));
-        page.sampleServices();
+        page.telemetry().sampleServices();
         assertEquals(2, page.testEventLog().size());
         assertEquals(EventLogBuffer.Severity.GOOD, page.testEventLog().snapshot().get(1).severity());
         assertEquals("Services provider recovered", page.testEventLog().snapshot().get(1).message());
@@ -403,20 +404,20 @@ class DashboardPageTest {
                 null,
                 null);
 
-        page.sampleGpu();
-        page.filesystemEvent(filesystem("/", 50.0));
+        page.telemetry().sampleGpu();
+        page.telemetry().filesystemEvent(filesystem("/", 50.0));
         assertEquals(0, page.testEventLog().size());
 
         gpuTemp.set(82.0);
-        page.sampleGpu();
+        page.telemetry().sampleGpu();
         gpuTemp.set(92.0);
-        page.sampleGpu();
+        page.telemetry().sampleGpu();
         gpuTemp.set(70.0);
-        page.sampleGpu();
+        page.telemetry().sampleGpu();
 
-        page.filesystemEvent(filesystem("/", 86.0));
-        page.filesystemEvent(filesystem("/", 96.0));
-        page.filesystemEvent(filesystem("/", 60.0));
+        page.telemetry().filesystemEvent(filesystem("/", 86.0));
+        page.telemetry().filesystemEvent(filesystem("/", 96.0));
+        page.telemetry().filesystemEvent(filesystem("/", 60.0));
 
         List<EventLogBuffer.Event> events = page.testEventLog().snapshot();
         assertEquals(6, events.size());
@@ -453,53 +454,53 @@ class DashboardPageTest {
 
         // Move from CPU (0) -> RAM (1) -> Events sidebar
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(1, page.testSelectedCard());
-        assertFalse(page.testEventsFocused());
+        assertEquals(1, page.viewState().selectedCard());
+        assertFalse(page.viewState().eventsFocused());
 
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertTrue(page.testEventsFocused());
+        assertTrue(page.viewState().eventsFocused());
 
         // Left returns focus to RAM tile
         page.handleKey(new KeyStroke(KeyType.ArrowLeft));
-        assertFalse(page.testEventsFocused());
-        assertEquals(1, page.testSelectedCard());
+        assertFalse(page.viewState().eventsFocused());
+        assertEquals(1, page.viewState().selectedCard());
 
         // Focus Events again and open with Enter
         page.handleKey(new KeyStroke('l', false, false));
-        assertTrue(page.testEventsFocused());
+        assertTrue(page.viewState().eventsFocused());
         page.handleKey(new KeyStroke(KeyType.Enter));
-        assertTrue(page.testEventsOpen());
+        assertTrue(page.viewState().eventsOpen());
         assertTrue(page.capturesGlobalNavigation());
-        assertEquals(0, page.testSelectedEventIndex());
+        assertEquals(0, page.viewState().selectedEventIndex());
 
         // Scroll down and up inside overlay
         page.handleKey(new KeyStroke(KeyType.ArrowDown));
-        assertEquals(1, page.testSelectedEventIndex());
+        assertEquals(1, page.viewState().selectedEventIndex());
         page.handleKey(new KeyStroke('k', false, false));
-        assertEquals(0, page.testSelectedEventIndex());
+        assertEquals(0, page.viewState().selectedEventIndex());
 
         // Filter inside overlay with '/'
         page.handleKey(new KeyStroke('/', false, false));
         page.handleKey(new KeyStroke('p', false, false));
         page.handleKey(new KeyStroke('g', false, false));
         page.handleKey(new KeyStroke(KeyType.Enter));
-        assertTrue(page.testEventsOpen());
+        assertTrue(page.viewState().eventsOpen());
 
         // First Escape clears filter; second Escape closes overlay
         page.handleKey(new KeyStroke(KeyType.Escape));
-        assertTrue(page.testEventsOpen());
+        assertTrue(page.viewState().eventsOpen());
         page.handleKey(new KeyStroke(KeyType.Escape));
-        assertFalse(page.testEventsOpen());
+        assertFalse(page.viewState().eventsOpen());
 
         // Clicking Events sidebar opens overlay; clicking outside closes it
         DashboardOverviewRenderer.EventsRect eventsRect = DashboardOverviewRenderer.computeEventsRect(wide);
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                 new TerminalPosition(eventsRect.x() + 2, eventsRect.y() + 2)));
-        assertTrue(page.testEventsFocused());
-        assertTrue(page.testEventsOpen());
+        assertTrue(page.viewState().eventsFocused());
+        assertTrue(page.viewState().eventsOpen());
 
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(0, 0)));
-        assertFalse(page.testEventsOpen());
+        assertFalse(page.viewState().eventsOpen());
     }
 
     @Test
@@ -514,16 +515,16 @@ class DashboardPageTest {
 
         // Right from RAM (1) on narrow terminal must move to tile 2, not hidden Events sidebar
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertEquals(1, page.testSelectedCard());
+        assertEquals(1, page.viewState().selectedCard());
         page.handleKey(new KeyStroke(KeyType.ArrowRight));
-        assertFalse(page.testEventsFocused());
-        assertEquals(2, page.testSelectedCard());
+        assertFalse(page.viewState().eventsFocused());
+        assertEquals(2, page.viewState().selectedCard());
 
         // 'e' still opens Events overlay cleanly
         page.handleKey(new KeyStroke('e', false, false));
-        assertTrue(page.testEventsOpen());
+        assertTrue(page.viewState().eventsOpen());
         page.handleKey(new KeyStroke(KeyType.Escape));
-        assertFalse(page.testEventsOpen());
+        assertFalse(page.viewState().eventsOpen());
     }
 
     @Test
@@ -535,8 +536,8 @@ class DashboardPageTest {
         DashboardPage page = DashboardPage.testCreate(
                 null, null, () -> List.of(gpu), null, null, null);
 
-        page.sampleGpu();
-        RGpuSeries series = page.testGpuSeries();
+        page.telemetry().sampleGpu();
+        RGpuSeries series = page.telemetry().gpuSeries();
         com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range range =
                 com.ricky.thyme.feature.telemetry.TimeSeriesBuffer.Range.FIFTEEN_MINUTES;
 
@@ -559,18 +560,18 @@ class DashboardPageTest {
         try (Screen screen = new TerminalScreen(terminal)) {
             screen.startScreen();
             page.render(screen.newTextGraphics(), wide);
-            assertFalse(page.testEventsSidebarHidden());
+            assertFalse(page.viewState().eventsSidebarHidden());
 
             page.handleKey(new KeyStroke(KeyType.ArrowRight));
             page.handleKey(new KeyStroke(KeyType.ArrowRight));
-            assertTrue(page.testEventsFocused());
+            assertTrue(page.viewState().eventsFocused());
 
             page.handleKey(new KeyStroke('x', false, false));
-            assertTrue(page.testEventsSidebarHidden());
-            assertFalse(page.testEventsFocused());
+            assertTrue(page.viewState().eventsSidebarHidden());
+            assertFalse(page.viewState().eventsFocused());
 
             page.handleKey(new KeyStroke('x', false, false));
-            assertFalse(page.testEventsSidebarHidden());
+            assertFalse(page.viewState().eventsSidebarHidden());
         }
 
         // With 0 events (or narrow terminal), 'x' toggles the Events overlay instead of doing nothing.
@@ -581,9 +582,9 @@ class DashboardPageTest {
             emptyPage.render(screen.newTextGraphics(), wide);
         }
         emptyPage.handleKey(new KeyStroke('x', false, false));
-        assertTrue(emptyPage.testEventsOpen());
+        assertTrue(emptyPage.viewState().eventsOpen());
         emptyPage.handleKey(new KeyStroke('x', false, false));
-        assertFalse(emptyPage.testEventsOpen());
+        assertFalse(emptyPage.viewState().eventsOpen());
     }
 
     @Test
@@ -598,14 +599,37 @@ class DashboardPageTest {
             page.render(screen.newTextGraphics(), wide);
         }
 
-        assertFalse(page.testEventsSidebarHidden());
+        assertFalse(page.viewState().eventsSidebarHidden());
         DashboardOverviewRenderer.EventsRect rect = DashboardOverviewRenderer.computeEventsRect(wide, true);
         int btnX = rect.x() + rect.width() - 5;
         int btnY = rect.y();
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(btnX, btnY)));
 
-        assertTrue(page.testEventsSidebarHidden());
-        assertFalse(page.testEventsOpen());
+        assertTrue(page.viewState().eventsSidebarHidden());
+        assertFalse(page.viewState().eventsOpen());
+    }
+
+    @Test
+    void touchModeFilterClickEmitsControlSequenceThroughUiContextAdapter() throws IOException {
+        DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
+        java.util.List<String> emitted = new java.util.ArrayList<>();
+        page.setUiContext(com.ricky.thyme.ui.UiContext.touch(emitted::add));
+
+        TerminalSize wide = new TerminalSize(120, 35);
+        DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(term)) {
+            screen.startScreen();
+            page.render(screen.newTextGraphics(), wide);
+        }
+
+        page.handleKey(new KeyStroke('e', false, false));
+        assertTrue(page.viewState().eventsOpen());
+
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(wide);
+        int fx = EventsOverlayRenderer.filterStartX(rect.x() + 2, rect.width() - 4, false);
+        page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(fx + 1, rect.y() + 2)));
+
+        assertEquals(List.of("\u001b]99;filter\u0007"), emitted);
     }
 
     private static RDiskSnapshot diskWithFilesystems() {

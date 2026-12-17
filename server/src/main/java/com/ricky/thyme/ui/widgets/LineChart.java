@@ -51,196 +51,320 @@ public final class LineChart {
 
     private LineChart() {}
 
-    /**
-     * Draws the chart inside the given rectangle.
-     *
-     * @param g            graphics context
-     * @param x            left column of the whole chart area (including axes)
-     * @param y            top row of the chart area
-     * @param w            total width  (must be ≥ 8)
-     * @param h            total height (must be ≥ 4)
-     * @param title        chart title placed in the top-left
-     * @param unit         unit string for Y-axis labels (e.g. {@code "%"} or {@code "M/s"})
-     * @param samples      data samples in [0, 100]; most recent last
-     * @param maxValue     maximum value that maps to 100 % on Y (use 100 for %-metrics)
-     * @param color        line/fill colour
-     * @param cursorIndex  logical cursor position (0 = oldest visible, samples.length-1 = newest);
-     *                     negative to hide the crosshair
-     * @param coverageNote optional note drawn below the title (may be {@code null})
-     * @param braille      whether to use braille glyphs for higher resolution
-     */
-    public static void testDraw(
-            TextGraphics g,
-            int x, int y, int w, int h,
-            String title,
-            String unit,
-            double[] samples,
-            double maxValue,
-            TextColor color,
-            int cursorIndex,
-            String coverageNote,
-            boolean braille) {
-        draw(g, x, y, w, h, title, unit, samples, maxValue, color, cursorIndex,
-                coverageNote, null, braille);
+    /** Rendering mode for a {@link ChartSpec}. */
+    public enum Mode {
+        SINGLE,
+        MULTI,
+        MIRRORED
     }
 
     /**
-     * Draws the chart with optional x-axis time labels (for example
-     * {@code -15m}, {@code -10m}, {@code now}).  Labels are dropped when the
-     * chart is too short, so the plot keeps its minimum height.
+     * Immutable specification for rendering any {@link LineChart} variant through
+     * {@link #draw(TextGraphics, int, int, int, int, ChartSpec)}.
      */
-    public static void draw(
-            TextGraphics g,
-            int x, int y, int w, int h,
+    public record ChartSpec(
+            Mode mode,
+            boolean compact,
             String title,
             String unit,
-            double[] samples,
+            List<Series> series,
             double maxValue,
-            TextColor color,
-            int cursorIndex,
-            String coverageNote,
-            String[] xLabels,
-            boolean braille) {
-        draw(g, x, y, w, h, title, unit, samples, maxValue, color, null, cursorIndex,
-                coverageNote, xLabels, braille);
-    }
-
-    /**
-     * Draws the chart with a vertical 3-stop gradient and optional x-axis time labels.
-     */
-    public static void draw(
-            TextGraphics g,
-            int x, int y, int w, int h,
-            String title,
-            String unit,
-            double[] samples,
-            double maxValue,
-            TextColor color,
-            Theme.Gradient gradient,
             int cursorIndex,
             String coverageNote,
             String[] xLabels,
             boolean braille) {
 
-        if (w < 8 || h < 2) return;
-
-        // ── Layout ──────────────────────────────────────────────────────────
-        int axisW = yAxisWidth(maxValue, unit, w);
-        int plotX = x + axisW;
-        int plotY = y + 1; // row 0 = title
-        int plotW = w - axisW;
-        boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 6;
-        int plotH = h - 1 - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
-        if (plotW < 2 || plotH < 1) return;
-
-        // ── Title row ───────────────────────────────────────────────────────
-        Theme.put(g, x, y, w, title != null ? title : "", Theme.ink(), true);
-        if (coverageNote != null && w > (title != null ? title.length() : 0) + 2) {
-            int noteX = x + (title != null ? title.length() : 0) + 2;
-            Theme.put(g, noteX, y, w - (noteX - x), coverageNote, Theme.inkMuted());
+        public ChartSpec {
+            mode = mode == null ? Mode.SINGLE : mode;
+            series = series == null ? List.of() : List.copyOf(series);
         }
 
-        // ── Y-axis ──────────────────────────────────────────────────────────
-        boolean[] guideRows = drawYAxis(g, x, plotY, plotH, axisW, maxValue, unit, true);
+        public static Builder single(double[] samples, TextColor color) {
+            return single(samples, color, null);
+        }
 
-        // ── Plot area ───────────────────────────────────────────────────────
-        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, cursorIndex, braille, guideRows, true);
+        public static Builder single(double[] samples, TextColor color, Theme.Gradient gradient) {
+            return new Builder(Mode.SINGLE, List.of(new Series(null, samples, color, false, gradient)));
+        }
 
-        // ── X-axis ──────────────────────────────────────────────────────────
-        drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
+        public static Builder multi(List<Series> series) {
+            return new Builder(Mode.MULTI, series == null ? List.of() : series);
+        }
+
+        public static Builder mirrored(Series top, Series bottom) {
+            List<Series> pair = new java.util.ArrayList<>(2);
+            pair.add(top);
+            pair.add(bottom);
+            return new Builder(Mode.MIRRORED, java.util.Collections.unmodifiableList(pair));
+        }
+
+        public static final class Builder {
+            private final Mode mode;
+            private final List<Series> series;
+            private boolean compact;
+            private String title;
+            private String unit;
+            private double maxValue = 100.0;
+            private int cursorIndex = -1;
+            private String coverageNote;
+            private String[] xLabels;
+            private boolean braille = true;
+
+            private Builder(Mode mode, List<Series> series) {
+                this.mode = mode;
+                this.series = series;
+            }
+
+            public Builder compact() {
+                this.compact = true;
+                return this;
+            }
+
+            public Builder compact(boolean compact) {
+                this.compact = compact;
+                return this;
+            }
+
+            public Builder title(String title) {
+                this.title = title;
+                return this;
+            }
+
+            public Builder unit(String unit) {
+                this.unit = unit;
+                return this;
+            }
+
+            public Builder maxValue(double maxValue) {
+                this.maxValue = maxValue;
+                return this;
+            }
+
+            public Builder cursor(int cursorIndex) {
+                this.cursorIndex = cursorIndex;
+                return this;
+            }
+
+            public Builder coverageNote(String coverageNote) {
+                this.coverageNote = coverageNote;
+                return this;
+            }
+
+            public Builder xLabels(String[] xLabels) {
+                this.xLabels = xLabels;
+                return this;
+            }
+
+            public Builder braille(boolean braille) {
+                this.braille = braille;
+                return this;
+            }
+
+            public ChartSpec build() {
+                return new ChartSpec(mode, compact, title, unit, series,
+                        maxValue, cursorIndex, coverageNote, xLabels, braille);
+            }
+        }
+    }
+
+    private record PlotLayout(
+            int axisW,
+            int plotX,
+            int plotY,
+            int plotW,
+            int plotH,
+            boolean showXLabels,
+            boolean axisless) {
+    }
+
+    private static PlotLayout computeLayout(int x, int y, int w, int h, ChartSpec spec) {
+        if (spec.compact()) {
+            if (w < 2 || h < 1) {
+                return null;
+            }
+            if (h < 4 || w < 10) {
+                return new PlotLayout(0, x, y, w, h, false, true);
+            }
+            int axisW = yAxisWidth(spec.maxValue(), spec.unit(), w);
+            int plotW = w - axisW;
+            boolean showXLabels = spec.xLabels() != null && spec.xLabels().length > 0 && h >= 7;
+            int plotH = h - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
+            if (plotW < 2 || plotH < 1) {
+                return null;
+            }
+            return new PlotLayout(axisW, x + axisW, y, plotW, plotH, showXLabels, false);
+        }
+        if (w < 8 || h < 2) {
+            return null;
+        }
+        int axisW = yAxisWidth(spec.maxValue(), spec.unit(), w);
+        int plotW = w - axisW;
+        boolean showXLabels = spec.xLabels() != null && spec.xLabels().length > 0 && h >= 6;
+        int plotH = h - 1 - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
+        if (plotW < 2 || plotH < 1) {
+            return null;
+        }
+        return new PlotLayout(axisW, x + axisW, y + 1, plotW, plotH, showXLabels, false);
     }
 
     /**
-     * Draws a compact chart without an internal title row for border-titled collage tiles.
-     * Falls back to an axisless mini-plot when height is under 4 rows or width is under 10 cols.
+     * Draws any chart mode (single, multi-series, or mirrored, full or compact) inside {@code (x, y, w, h)}.
      */
-    public static void drawCompact(
-            TextGraphics g,
-            int x, int y, int w, int h,
-            String unit,
-            double[] samples,
-            double maxValue,
-            TextColor color,
-            String[] xLabels,
-            boolean braille) {
-        drawCompact(g, x, y, w, h, unit, samples, maxValue, color, null, xLabels, braille);
+    public static void draw(TextGraphics g, int x, int y, int w, int h, ChartSpec spec) {
+        if (spec == null) {
+            return;
+        }
+        switch (spec.mode()) {
+            case SINGLE -> drawSingle(g, x, y, w, h, spec);
+            case MULTI -> drawMultiSpec(g, x, y, w, h, spec);
+            case MIRRORED -> drawMirroredSpec(g, x, y, w, h, spec);
+        }
     }
 
-    /**
-     * Draws a compact chart with a vertical 3-stop gradient.
-     */
-    public static void drawCompact(
-            TextGraphics g,
-            int x, int y, int w, int h,
-            String unit,
-            double[] samples,
-            double maxValue,
-            TextColor color,
-            Theme.Gradient gradient,
-            String[] xLabels,
-            boolean braille) {
-        if (w < 2 || h < 1) return;
-
-        if (h < 4 || w < 10) {
-            if (samples == null || samples.length == 0) {
+    private static void drawSingle(TextGraphics g, int x, int y, int w, int h, ChartSpec spec) {
+        if (spec.series().isEmpty()) {
+            return;
+        }
+        PlotLayout layout = computeLayout(x, y, w, h, spec);
+        if (layout == null) {
+            return;
+        }
+        Series s = spec.series().getFirst();
+        if (layout.axisless()) {
+            if (s.samples() == null || s.samples().length == 0) {
                 String placeholder = w >= 20 ? "waiting for samples" : "waiting";
                 int px = x + Math.max(0, (w - placeholder.length()) / 2);
                 Theme.put(g, px, y + h / 2, w - (px - x), placeholder, Theme.inkMuted());
                 return;
             }
-            drawPlot(g, x, y, w, h, samples, maxValue, color, gradient, -1, braille, null, false);
+            drawPlot(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                    s.samples(), spec.maxValue(), s.color(), s.gradient(), -1, spec.braille(), null, false);
             return;
         }
-
-        int axisW = yAxisWidth(maxValue, unit, w);
-        int plotX = x + axisW;
-        int plotY = y;
-        int plotW = w - axisW;
-        boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 7;
-        int plotH = h - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
-        if (plotW < 2 || plotH < 1) return;
-
-        drawYAxis(g, x, plotY, plotH, axisW, maxValue, unit, false);
-        drawPlot(g, plotX, plotY, plotW, plotH, samples, maxValue, color, gradient, -1, braille, null, true);
-        drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
+        if (!spec.compact()) {
+            String title = spec.title() != null ? spec.title() : "";
+            Theme.put(g, x, y, w, title, Theme.ink(), true);
+            if (spec.coverageNote() != null && w > title.length() + 2) {
+                int noteX = x + title.length() + 2;
+                Theme.put(g, noteX, y, w - (noteX - x), spec.coverageNote(), Theme.inkMuted());
+            }
+        }
+        boolean detailed = !spec.compact();
+        boolean[] guideRows = drawYAxis(g, x, layout.plotY(), layout.plotH(),
+                layout.axisW(), spec.maxValue(), spec.unit(), detailed);
+        drawPlot(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                s.samples(), spec.maxValue(), s.color(), s.gradient(),
+                detailed ? spec.cursorIndex() : -1, spec.braille(), detailed ? guideRows : null, true);
+        drawXAxis(g, layout.plotX(), layout.plotY() + layout.plotH(), layout.plotW(),
+                layout.showXLabels() ? spec.xLabels() : null);
     }
 
-    /** Draws several series in a compact, border-titled collage tile. */
-    public static void drawCompactMulti(
-            TextGraphics g,
-            int x, int y, int w, int h,
-            String unit,
-            List<Series> series,
-            double maxValue,
-            String[] xLabels,
-            boolean braille) {
-        if (w < 2 || h < 1 || series == null || series.isEmpty()) return;
-
-        if (h < 4 || w < 10) {
-            if (braille) {
-                drawBrailleMulti(g, x, y, w, h, series, maxValue, null, false);
+    private static void drawMultiSpec(TextGraphics g, int x, int y, int w, int h, ChartSpec spec) {
+        List<Series> series = spec.series();
+        if (series.isEmpty()) {
+            return;
+        }
+        PlotLayout layout = computeLayout(x, y, w, h, spec);
+        if (layout == null) {
+            return;
+        }
+        if (layout.axisless()) {
+            if (spec.braille()) {
+                drawBrailleMulti(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                        series, spec.maxValue(), null, false);
             } else {
-                for (Series value : series)
-                    drawSeries(g, x, y, w, h, value, maxValue, false, false);
+                for (Series value : series) {
+                    drawSeries(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                            value, spec.maxValue(), false, false);
+                }
             }
             return;
         }
-
-        int axisW = yAxisWidth(maxValue, unit, w);
-        int plotX = x + axisW;
-        int plotW = w - axisW;
-        boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 7;
-        int plotH = h - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
-        if (plotW < 2 || plotH < 1) return;
-
-        drawYAxis(g, x, y, plotH, axisW, maxValue, unit, false);
-        if (braille) {
-            drawBrailleMulti(g, plotX, y, plotW, plotH, series, maxValue, null, true);
-        } else {
-            for (Series value : series)
-                drawSeries(g, plotX, y, plotW, plotH, value, maxValue, false, true);
+        boolean detailed = !spec.compact();
+        if (detailed) {
+            drawTitleAndRightNote(g, x, y, w, spec.title(), spec.coverageNote());
         }
-        drawXAxis(g, plotX, y + plotH, plotW, showXLabels ? xLabels : null);
+        boolean[] guideRows = drawYAxis(g, x, layout.plotY(), layout.plotH(),
+                layout.axisW(), spec.maxValue(), spec.unit(), detailed);
+        if (spec.braille()) {
+            drawBrailleMulti(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                    series, spec.maxValue(), detailed ? guideRows : null, true);
+        } else {
+            if (detailed) {
+                drawGuideRows(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(), guideRows);
+            }
+            for (Series value : series) {
+                if (detailed && !value.dashed()) {
+                    drawPlot(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                            value.samples(), spec.maxValue(), value.color(), value.gradient(),
+                            -1, false, null, true);
+                } else {
+                    drawSeries(g, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                            value, spec.maxValue(), false, true);
+                }
+            }
+        }
+        if (detailed) {
+            int column = cursorColumn(series.getFirst().samples(), spec.cursorIndex(),
+                    layout.plotW(), spec.braille());
+            if (column >= 0) {
+                drawMultiCrosshair(g, layout.plotX() + column, layout.plotY(), layout.plotH(),
+                        series, spec.cursorIndex(), spec.maxValue());
+            }
+        }
+        drawXAxis(g, layout.plotX(), layout.plotY() + layout.plotH(), layout.plotW(),
+                layout.showXLabels() ? spec.xLabels() : null);
+    }
+
+    private static void drawMirroredSpec(TextGraphics g, int x, int y, int w, int h, ChartSpec spec) {
+        Series top = !spec.series().isEmpty() ? spec.series().get(0) : null;
+        Series bottom = spec.series().size() > 1 ? spec.series().get(1) : null;
+        if (top == null && bottom == null) {
+            return;
+        }
+        PlotLayout layout = computeLayout(x, y, w, h, spec);
+        if (layout == null) {
+            return;
+        }
+        if (layout.axisless()) {
+            drawMirroredArea(g, x, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                    0, spec.unit(), top, bottom, spec.maxValue(), spec.braille(), false, false);
+            return;
+        }
+        boolean detailed = !spec.compact();
+        if (detailed) {
+            drawTitleAndRightNote(g, x, y, w, spec.title(), spec.coverageNote());
+        }
+        drawMirroredArea(g, x, layout.plotX(), layout.plotY(), layout.plotW(), layout.plotH(),
+                layout.axisW(), spec.unit(), top, bottom, spec.maxValue(), spec.braille(), true, detailed);
+        if (detailed) {
+            double[] refSamples = top != null && top.samples() != null && top.samples().length > 0
+                    ? top.samples()
+                    : (bottom != null ? bottom.samples() : null);
+            int column = cursorColumn(refSamples, spec.cursorIndex(), layout.plotW(), spec.braille());
+            if (column >= 0) {
+                int plotH = layout.plotH();
+                int plotY = layout.plotY();
+                boolean hasMidline = plotH >= 5 && (plotH % 2 == 1);
+                int topH = hasMidline ? plotH / 2 : (plotH == 1 ? 1 : (plotH + 1) / 2);
+                int botY = plotY + topH + (hasMidline ? 1 : 0);
+                int botH = plotH - topH - (hasMidline ? 1 : 0);
+                drawMirroredCrosshair(g, layout.plotX() + column, plotY, plotH, plotY,
+                        topH, botY, botH, top, bottom, spec.cursorIndex(), spec.maxValue());
+            }
+        }
+        drawXAxis(g, layout.plotX(), layout.plotY() + layout.plotH(), layout.plotW(),
+                layout.showXLabels() ? spec.xLabels() : null);
+    }
+
+    private static void drawTitleAndRightNote(
+            TextGraphics g, int x, int y, int w, String title, String coverageNote) {
+        String safeTitle = title == null ? "" : title;
+        Theme.put(g, x, y, w, safeTitle, Theme.ink(), true);
+        if (coverageNote != null) {
+            int noteX = Math.max(x + safeTitle.length() + 1, x + w - coverageNote.length());
+            Theme.put(g, noteX, y, Math.max(0, x + w - noteX), coverageNote, Theme.inkMuted());
+        }
     }
 
     private static void drawSeries(TextGraphics g, int x, int y, int w, int h,
@@ -267,110 +391,6 @@ public final class LineChart {
                 ? Math.max(1, chartWidth - axisW)
                 : Math.max(1, chartWidth);
         return Math.max(1, braille ? plotWidth * 2 : plotWidth);
-    }
-
-    /** Draws multiple series sharing one axis and one crosshair. */
-    public static void testDrawMulti(TextGraphics g, int x, int y, int w, int h,
-            String title, String unit, List<Series> series, double maxValue,
-            int cursorIndex, String coverageNote, boolean braille) {
-        drawMulti(g, x, y, w, h, title, unit, series, maxValue, cursorIndex,
-                coverageNote, null, braille);
-    }
-
-    /** Draws multiple series with optional x-axis time labels. */
-    public static void drawMulti(TextGraphics g, int x, int y, int w, int h,
-            String title, String unit, List<Series> series, double maxValue,
-            int cursorIndex, String coverageNote, String[] xLabels, boolean braille) {
-        if (w < 8 || h < 2 || series == null || series.isEmpty()) return;
-        int axisW = yAxisWidth(maxValue, unit, w);
-        int plotX = x + axisW;
-        int plotY = y + 1;
-        int plotW = w - axisW;
-        boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 6;
-        int plotH = h - 1 - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
-        if (plotW < 2 || plotH < 1) return;
-        Theme.put(g, x, y, w, title == null ? "" : title, Theme.ink(), true);
-        if (coverageNote != null) {
-            int noteX = Math.max(x + (title == null ? 0 : title.length()) + 1,
-                    x + w - coverageNote.length());
-            Theme.put(g, noteX, y, Math.max(0, x + w - noteX), coverageNote, Theme.inkMuted());
-        }
-        boolean[] guideRows = drawYAxis(g, x, plotY, plotH, axisW, maxValue, unit, true);
-        if (braille) {
-            drawBrailleMulti(g, plotX, plotY, plotW, plotH, series, maxValue, guideRows, true);
-        } else {
-            drawGuideRows(g, plotX, plotY, plotW, plotH, guideRows);
-            for (Series value : series) {
-                if (value.dashed())
-                    drawDashedLine(g, plotX, plotY, plotW, plotH, value.samples(), maxValue, value.color());
-                else
-                    drawPlot(g, plotX, plotY, plotW, plotH, value.samples(), maxValue,
-                            value.color(), value.gradient(), -1, false, null, true);
-            }
-        }
-        int column = cursorColumn(series.get(0).samples(), cursorIndex, plotW, braille);
-        if (column >= 0)
-            drawMultiCrosshair(g, plotX + column, plotY, plotH, series, cursorIndex, maxValue);
-        drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
-    }
-
-    /**
-     * Draws two series mirrored vertically (btop-style butterfly chart) sharing a
-     * single synchronized scale: {@code top} grows upward from the center and
-     * {@code bottom} grows downward from the center.
-     */
-    public static void drawMirrored(TextGraphics g, int x, int y, int w, int h,
-            String title, String unit, Series top, Series bottom, double maxValue,
-            int cursorIndex, String coverageNote, String[] xLabels, boolean braille) {
-        if (w < 8 || h < 2 || (top == null && bottom == null)) return;
-        int axisW = yAxisWidth(maxValue, unit, w);
-        int plotX = x + axisW;
-        int plotY = y + 1;
-        int plotW = w - axisW;
-        boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 6;
-        int plotH = h - 1 - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
-        if (plotW < 2 || plotH < 1) return;
-        Theme.put(g, x, y, w, title == null ? "" : title, Theme.ink(), true);
-        if (coverageNote != null) {
-            int noteX = Math.max(x + (title == null ? 0 : title.length()) + 1,
-                    x + w - coverageNote.length());
-            Theme.put(g, noteX, y, Math.max(0, x + w - noteX), coverageNote, Theme.inkMuted());
-        }
-        drawMirroredArea(g, x, plotX, plotY, plotW, plotH, axisW, unit, top, bottom, maxValue, braille, true, true);
-        double[] refSamples = top != null && top.samples() != null && top.samples().length > 0
-                ? top.samples() : (bottom != null ? bottom.samples() : null);
-        int column = cursorColumn(refSamples, cursorIndex, plotW, braille);
-        if (column >= 0) {
-            boolean hasMidline = plotH >= 5 && (plotH % 2 == 1);
-            int topH = hasMidline ? plotH / 2 : (plotH == 1 ? 1 : (plotH + 1) / 2);
-            int botY = plotY + topH + (hasMidline ? 1 : 0);
-            int botH = plotH - topH - (hasMidline ? 1 : 0);
-            drawMirroredCrosshair(g, plotX + column, plotY, plotH, plotY, topH, botY, botH,
-                    top, bottom, cursorIndex, maxValue);
-        }
-        drawXAxis(g, plotX, plotY + plotH, plotW, showXLabels ? xLabels : null);
-    }
-
-    /**
-     * Draws two series mirrored vertically in a compact border-titled collage tile
-     * sharing a single synchronized scale.
-     */
-    public static void drawCompactMirrored(TextGraphics g, int x, int y, int w, int h,
-            String unit, Series top, Series bottom, double maxValue,
-            String[] xLabels, boolean braille) {
-        if (w < 2 || h < 1 || (top == null && bottom == null)) return;
-        if (h < 4 || w < 10) {
-            drawMirroredArea(g, x, x, y, w, h, 0, unit, top, bottom, maxValue, braille, false, false);
-            return;
-        }
-        int axisW = yAxisWidth(maxValue, unit, w);
-        int plotX = x + axisW;
-        int plotW = w - axisW;
-        boolean showXLabels = xLabels != null && xLabels.length > 0 && h >= 7;
-        int plotH = h - X_AXIS_HEIGHT - (showXLabels ? X_LABEL_HEIGHT : 0);
-        if (plotW < 2 || plotH < 1) return;
-        drawMirroredArea(g, x, plotX, y, plotW, plotH, axisW, unit, top, bottom, maxValue, braille, true, false);
-        drawXAxis(g, plotX, y + plotH, plotW, showXLabels ? xLabels : null);
     }
 
     private static void drawMirroredArea(TextGraphics g, int axisX, int plotX, int plotY,

@@ -291,15 +291,16 @@ class ShellTest {
     }
 
     @Test
-    void touchModeFlagTogglesAndResetsCleanly() {
-        assertFalse(Shell.isTouchMode());
-        try {
-            Shell.setTouchMode(true);
-            assertTrue(Shell.isTouchMode());
-        } finally {
-            Shell.setTouchMode(false);
-        }
-        assertFalse(Shell.isTouchMode());
+    void uiContextDefaultsToNonTouchAndPropagatesThroughShellOptions() {
+        assertFalse(UiContext.DEFAULT.touchMode());
+        List<String> emitted = new java.util.ArrayList<>();
+        UiContext touch = UiContext.touch(emitted::add);
+        assertTrue(touch.touchMode());
+        touch.emitControl("\u001b]99;filter\u0007");
+        assertEquals(List.of("\u001b]99;filter\u0007"), emitted);
+
+        Shell.Options opts = new Shell.Options(true, null, (java.util.function.Consumer<java.util.concurrent.Executor>) null, touch);
+        assertTrue(opts.uiContext().touchMode());
     }
 
     @Test

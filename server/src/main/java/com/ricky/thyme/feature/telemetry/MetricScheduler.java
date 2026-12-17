@@ -7,18 +7,15 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.DoubleSupplier;
 
 /**
- * One monotonic one-second clock shared by metric series. Every registered buffer receives exactly one tick per clock invocation;
- *
- * between a series' configured provider cadences it receives NaN.
+ * One monotonic one-second clock shared by periodic tasks.
  */
 public final class MetricScheduler implements AutoCloseable {
 
     private static final long TICK_NANOS = Duration.ofSeconds(1).toNanos();
     private final ScheduledExecutorService executor;
-    private final List<Series> series = new ArrayList<>();
+    private final List<Job> jobs = new ArrayList<>();
     private ScheduledFuture<?> task;
     private long tick;
 
@@ -30,17 +27,19 @@ public final class MetricScheduler implements AutoCloseable {
         });
     }
 
-    // Registers a series. Cadence must be a positive whole number of seconds.
-    public synchronized void register(TimeSeriesBuffer buffer, Duration cadence, DoubleSupplier provider) {
+    // Registers a periodic task. Cadence must be a positive whole number of seconds.
+    public synchronized void register(Duration cadence, Runnable task) {
+        if (task == null)
+            throw new IllegalArgumentException("Task must not be null");
         long seconds = cadence.toSeconds();
         if (seconds <= 0 || cadence.toNanos() != seconds * TICK_NANOS)
             throw new IllegalArgumentException("Cadence must be a positive whole number of seconds");
-        series.add(new Series(buffer, seconds, provider));
+        jobs.add(new Job(seconds, task));
     }
 
     // Removes page-specific registrations before the page is shown again.
     public synchronized void clear() {
-        series.clear();
+        jobs.clear();
         tick = 0;
     }
 
@@ -64,11 +63,11 @@ public final class MetricScheduler implements AutoCloseable {
     }
 
     private synchronized void tick() {
-        long now = System.nanoTime();
         tick++;
-        for (Series item : series) {
-            double value = tick % item.cadenceSeconds == 0 ? item.provider.getAsDouble() : Double.NaN;
-            item.buffer.appendAt(value, now);
+        for (Job job : jobs) {
+            if (tick % job.cadenceSeconds == 0) {
+                job.task.run();
+            }
         }
     }
 
@@ -78,7 +77,7 @@ public final class MetricScheduler implements AutoCloseable {
         executor.shutdownNow();
     }
 
-    private record Series(TimeSeriesBuffer buffer, long cadenceSeconds, DoubleSupplier provider) {
+    private record Job(long cadenceSeconds, Runnable task) {
 
     }
 }

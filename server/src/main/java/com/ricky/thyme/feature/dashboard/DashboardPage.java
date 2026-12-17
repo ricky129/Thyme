@@ -2,36 +2,26 @@ package com.ricky.thyme.feature.dashboard;
 
 import com.googlecode.lanterna.TerminalPosition;
 import com.googlecode.lanterna.TerminalSize;
-import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import com.googlecode.lanterna.input.MouseAction;
 import com.ricky.thyme.feature.cpu.OshiCpuProvider;
-import com.ricky.thyme.feature.cpu.RCpuSnapshot;
 import com.ricky.thyme.feature.disk.IDiskProvider;
 import com.ricky.thyme.feature.disk.RDiskSnapshot;
 import com.ricky.thyme.feature.gpu.OshiGpuProvider;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.host.IHostProvider;
-import com.ricky.thyme.feature.host.RHostSnapshot;
 import com.ricky.thyme.feature.memory.OshiMemoryProvider;
-import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.network.INetworkProvider;
-import com.ricky.thyme.feature.network.RNetworkSnapshot;
-import com.ricky.thyme.feature.services.RServiceSnapshot;
 import com.ricky.thyme.feature.services.ServiceProvider;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
 import com.ricky.thyme.feature.telemetry.IViewerPresence;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
 import com.ricky.thyme.ui.Page;
-import com.ricky.thyme.ui.Shell;
-import java.time.Duration;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
+import com.ricky.thyme.ui.PageChrome;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -41,26 +31,8 @@ import java.util.function.Supplier;
 
 public final class DashboardPage extends Page {
 
-    private static final TextColor BACKGROUND = rgb(10, 14, 20);
-    private static final TextColor PANEL = rgb(17, 24, 34);
-    private static final TextColor BORDER = rgb(44, 57, 72);
-    private static final TextColor TEXT = rgb(215, 225, 237);
-    private static final TextColor MUTED = rgb(119, 137, 158);
-    private static final TextColor TEAL = rgb(74, 222, 199);
-    private static final TextColor BLUE = rgb(105, 173, 255);
-    private static final TextColor PURPLE = rgb(190, 145, 255);
-    private static final TextColor ORANGE = rgb(255, 180, 91);
-    private static final TextColor GREEN = rgb(112, 220, 148);
-    private static final TextColor RED = rgb(255, 111, 125);
-    private static final char[] SPARKLINE = {'▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'};
-    private static final String BAR_FULL = "█";
-    private static final String BAR_EMPTY = "░";
-    private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss")
-            .withZone(ZoneId.systemDefault());
-
     private final TelemetryService telemetry;
     private final boolean shared;
-    private final AtomicInteger selectedService = new AtomicInteger();
     private final AtomicInteger selectedCard = new AtomicInteger();
     private final AtomicInteger selectedFilesystem = new AtomicInteger();
     private final AtomicInteger lastCollageColumn = new AtomicInteger();
@@ -93,14 +65,15 @@ public final class DashboardPage extends Page {
             ServiceProvider serviceProvider,
             IHostProvider hostProvider) {
         TelemetryService service = new TelemetryService(
-                cpuProvider == null ? null : cpuProvider::read,
-                memoryProvider == null ? null : memoryProvider::read,
-                null,
-                gpuProvider,
-                diskProvider,
-                serviceProvider,
-                hostProvider,
-                null,
+                new TelemetryService.Providers(
+                        cpuProvider == null ? null : cpuProvider::read,
+                        memoryProvider == null ? null : memoryProvider::read,
+                        gpuProvider,
+                        null,
+                        diskProvider,
+                        serviceProvider,
+                        hostProvider,
+                        null),
                 IViewerPresence.ALWAYS_ACTIVE,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS);
         return new DashboardPage(service, false);
@@ -115,13 +88,14 @@ public final class DashboardPage extends Page {
             IHostProvider hostProvider,
             INetworkProvider networkProvider) {
         this(new TelemetryService(
-                cpuProvider,
-                memoryProvider,
-                gpuProvider,
-                diskProvider,
-                serviceProvider,
-                hostProvider,
-                networkProvider,
+                TelemetryService.Providers.of(
+                        cpuProvider,
+                        memoryProvider,
+                        gpuProvider,
+                        diskProvider,
+                        serviceProvider,
+                        hostProvider,
+                        networkProvider),
                 IViewerPresence.ALWAYS_ACTIVE),
                 false);
     }
@@ -129,10 +103,6 @@ public final class DashboardPage extends Page {
     public DashboardPage(TelemetryService telemetry, boolean shared) {
         this.telemetry = Objects.requireNonNull(telemetry, "telemetry");
         this.shared = shared;
-    }
-
-    private static TextColor rgb(int red, int green, int blue) {
-        return new TextColor.RGB(red, green, blue);
     }
 
     @Override
@@ -347,7 +317,9 @@ public final class DashboardPage extends Page {
 
     private boolean isEventsSidebarVisible() {
         TerminalSize size = lastRenderSize.get();
-        return size != null && DashboardOverviewRenderer.computeEventsRect(size, shouldShowEventsSidebar()) != null;
+        DashboardLayout layout = DashboardLayout.compute(
+                size, cardCount(), shouldShowEventsSidebar(), uiContext().touchMode());
+        return layout.hasEventsSidebar();
     }
 
     private boolean isRightEdgeCard(int cardIndex) {
@@ -410,14 +382,15 @@ public final class DashboardPage extends Page {
         TerminalPosition pos = mouse.getPosition();
         if (size == null || pos == null)
             return;
+        DashboardLayout layout = DashboardLayout.compute(
+                size, cardCount(), shouldShowEventsSidebar(), uiContext().touchMode());
         if (eventsOpen.get()) {
-            EventsOverlayRenderer.ControlHit hit = EventsOverlayRenderer.hitTestControl(
-                    size, !eventFilterQuery.isEmpty(), pos.getColumn(), pos.getRow());
+            EventsOverlayRenderer.ControlHit hit = layout.hitTestEventsOverlayControl(
+                    !eventFilterQuery.isEmpty(), pos.getColumn(), pos.getRow());
             if (hit == EventsOverlayRenderer.ControlHit.FILTER) {
                 filteringEvents = true;
-                if (Shell.isTouchMode()) {
-                    System.out.print("\u001b]99;filter\u0007");
-                    System.out.flush();
+                if (uiContext().touchMode()) {
+                    uiContext().emitControl("\u001b]99;filter\u0007");
                 }
                 return;
             }
@@ -427,28 +400,27 @@ public final class DashboardPage extends Page {
                 selectedEventIndex.set(0);
                 return;
             }
-            DashboardOverviewRenderer.OverlayRect overlay = DashboardOverviewRenderer.computeOverlayRect(size);
+            PageChrome.OverlayRect overlay = layout.overlayRect();
             if (overlay == null || !overlay.contains(pos.getColumn(), pos.getRow())
-                    || (!Shell.isTouchMode() && pos.getRow() == overlay.y())) {
+                    || (!uiContext().touchMode() && pos.getRow() == overlay.y())) {
                 eventsOpen.set(false);
                 filteringEvents = false;
             }
             return;
         }
         if (!details.get()) {
-            boolean showEvents = shouldShowEventsSidebar();
-            if (DashboardOverviewRenderer.hitTestEventsHide(size, pos.getColumn(), pos.getRow(), showEvents)) {
+            if (layout.hitTestEventsHide(pos.getColumn(), pos.getRow())) {
                 eventsSidebarHidden.set(true);
                 eventsFocused.set(false);
                 return;
             }
-            if (DashboardOverviewRenderer.hitTestEvents(size, pos.getColumn(), pos.getRow(), showEvents)) {
+            if (layout.hitTestEvents(pos.getColumn(), pos.getRow())) {
                 eventsFocused.set(true);
                 eventsOpen.set(true);
                 selectedEventIndex.set(0);
                 return;
             }
-            int tile = DashboardOverviewRenderer.hitTestTile(size, cardCount(), pos.getColumn(), pos.getRow(), showEvents);
+            int tile = layout.hitTestTile(pos.getColumn(), pos.getRow());
             if (tile >= 0) {
                 eventsFocused.set(false);
                 selectedCard.set(tile);
@@ -459,7 +431,7 @@ public final class DashboardPage extends Page {
             return;
         }
         DashboardOverviewRenderer.DrillInControlHit controlHit =
-                DashboardOverviewRenderer.hitTestDrillInControl(size, currentCard(), pos.getColumn(), pos.getRow());
+                layout.hitTestDrillInControl(currentCard(), pos.getColumn(), pos.getRow());
         if (controlHit != null) {
             switch (controlHit) {
                 case DashboardOverviewRenderer.RangeHit(var r) -> detailRange.set(r);
@@ -469,9 +441,9 @@ public final class DashboardPage extends Page {
             detailCursor.set(-1);
             return;
         }
-        DashboardOverviewRenderer.OverlayRect overlay = DashboardOverviewRenderer.computeOverlayRect(size);
+        PageChrome.OverlayRect overlay = layout.overlayRect();
         if (overlay == null || !overlay.contains(pos.getColumn(), pos.getRow())
-                || (!com.ricky.thyme.ui.Shell.isTouchMode() && pos.getRow() == overlay.y()))
+                || (!uiContext().touchMode() && pos.getRow() == overlay.y()))
             details.set(false);
     }
 
@@ -715,70 +687,39 @@ public final class DashboardPage extends Page {
         telemetry.refresh(background);
     }
 
-    void sampleGpu() {
-        telemetry.sampleGpu();
-    }
-
-    RGpuSeries testGpuSeries() {
-        return telemetry.gpuSeries();
-    }
-
-    void sampleServices() {
-        telemetry.sampleServices();
-    }
-
-    void updateSnapshot(RCpuSnapshot cpu, RMemorySnapshot memory, List<RGpuSnapshot> gpu,
-            RDiskSnapshot disk, List<RServiceSnapshot> services, Map<String, String> errors) {
-        telemetry.updateSnapshot(cpu, memory, gpu, disk, services, errors);
-    }
-
-    void updateSnapshot(RCpuSnapshot cpu, RMemorySnapshot memory, List<RGpuSnapshot> gpu,
-            RDiskSnapshot disk, List<RServiceSnapshot> services, Map<String, String> errors,
-            RHostSnapshot host) {
-        telemetry.updateSnapshot(cpu, memory, gpu, disk, services, errors, host);
-    }
-
-    void updateSnapshot(RCpuSnapshot cpu, RMemorySnapshot memory, List<RGpuSnapshot> gpu,
-            RDiskSnapshot disk, List<RServiceSnapshot> services, Map<String, String> errors,
-            RHostSnapshot host, RNetworkSnapshot network) {
-        telemetry.updateSnapshot(cpu, memory, gpu, disk, services, errors, host, network);
+    TelemetryService telemetry() {
+        return telemetry;
     }
 
     public EventLogBuffer testEventLog() {
         return telemetry.eventLog();
     }
 
-    int testSelectedCard() {
-        return selectedCard.get();
-    }
-
-    boolean testShowingDetails() {
-        return details.get();
-    }
-
-    boolean testEventsFocused() {
-        return eventsFocused.get();
-    }
-
-    boolean testEventsOpen() {
-        return eventsOpen.get();
-    }
-
-    int testSelectedEventIndex() {
-        return selectedEventIndex.get();
+    DashboardViewState viewState() {
+        List<AtomicInteger> cursors = syncedCoreCursors();
+        return new DashboardViewState(
+                selectedCard.get(),
+                details.get(),
+                detailRange.get(),
+                detailCursor(),
+                perCore.get(),
+                explainer.get(),
+                selectedCore.get(),
+                cursors.stream().mapToInt(AtomicInteger::get).toArray(),
+                filesystemIoMode.get(),
+                filteringEvents,
+                eventFilterQuery,
+                selectedFilesystem.get(),
+                eventsFocused.get(),
+                eventsOpen.get(),
+                selectedEventIndex.get(),
+                eventsSidebarHidden.get(),
+                uiContext().touchMode());
     }
 
     @Override
     public boolean capturesGlobalNavigation() {
         return details.get() || eventsOpen.get() || filteringEvents;
-    }
-
-    TimeSeriesBuffer.Range testDetailRange() {
-        return detailRange.get();
-    }
-
-    boolean testPerCoreSelected() {
-        return perCore.get();
     }
 
     int detailCursor() {
@@ -788,51 +729,19 @@ public final class DashboardPage extends Page {
         return cursor == null ? -1 : cursor.get();
     }
 
-    int testSelectedCore() {
-        return selectedCore.get();
-    }
-
-    DashboardOverviewRenderer.FilesystemIoMode testFilesystemIoMode() {
-        return filesystemIoMode.get();
-    }
-
-    boolean testFilesystemWriteSelected() {
-        return filesystemIoMode.get() == DashboardOverviewRenderer.FilesystemIoMode.WRITE;
-    }
-
-    boolean testEventsSidebarHidden() {
-        return eventsSidebarHidden.get();
-    }
-
-    int testSelectedFilesystem() {
-        return selectedFilesystem.get();
-    }
-
     @Override
     public void close() {
         telemetry.close();
     }
 
-    void filesystemEvent(RDiskSnapshot.Filesystem filesystem) {
-        telemetry.filesystemEvent(filesystem);
-    }
-
     @Override
     public void render(TextGraphics graphics, TerminalSize size) {
         lastRenderSize.set(size);
-        if (DashboardOverviewRenderer.computeEventsRect(size, shouldShowEventsSidebar()) == null)
+        DashboardLayout layout = DashboardLayout.compute(
+                size, cardCount(), shouldShowEventsSidebar(), uiContext().touchMode());
+        if (!layout.hasEventsSidebar())
             eventsFocused.set(false);
-        List<AtomicInteger> cursors = syncedCoreCursors();
-        DashboardOverviewRenderer.draw(graphics, size, telemetry.snapshot(),
-                telemetry.cpuHistory(), telemetry.memoryHistory(),
-                telemetry.swapHistory(), telemetry.networkRxHistory(), telemetry.networkTxHistory(),
-                telemetry.gpuSeries(), telemetry.diskIoHistory(),
-                telemetry.eventLog(), telemetry.pageError(), selectedCard.get(), details.get(), detailRange.get(),
-                detailCursor(), perCore.get(), explainer.get(), telemetry.coreHistories(), selectedCore.get(),
-                cursors.stream().mapToInt(AtomicInteger::get).toArray(),
-                telemetry.filesystemSeries(), filesystemIoMode.get(), filteringEvents, eventFilterQuery,
-                selectedFilesystem.get(), eventsFocused.get(), eventsOpen.get(),
-                selectedEventIndex.get(), eventsSidebarHidden.get());
+        DashboardOverviewRenderer.draw(graphics, size, telemetry.view(), viewState());
     }
 
     private static boolean isRightKey(KeyStroke key) {
@@ -861,281 +770,5 @@ public final class DashboardPage extends Page {
     private static boolean isPreviousCursorKey(KeyStroke key) {
         return key.getKeyType() == KeyType.Character && key.getCharacter() != null
                 && Character.toLowerCase(key.getCharacter()) == 'h';
-    }
-
-    void drawHeader(TextGraphics graphics, int width) {
-        RDashboardSnapshot current = telemetry.snapshot();
-        graphics.setBackgroundColor(BACKGROUND);
-        put(graphics, 1, 0, width - 2, " THYME  /  SYSTEM MONITOR ", TEAL, true);
-        put(graphics, Math.max(30, width - 22), 0, 20,
-                current == null ? "LIVE  •  --:--:--" : "LIVE  •  " + CLOCK.format(current.sampledAt()),
-                MUTED);
-        graphics.setForegroundColor(BORDER);
-        if (width > 0)
-            graphics.drawLine(0, 1, width - 1, 1, '─');
-    }
-
-    void drawFooter(TextGraphics graphics, int width, int height) {
-        graphics.setBackgroundColor(BACKGROUND);
-        graphics.setForegroundColor(BORDER);
-        graphics.drawLine(0, height - 1, width - 1, height - 1, '─');
-        put(graphics, 1, height - 1, width - 2,
-                " d containers   •   ↑/↓ select service   •   r refresh   •   q quit ", MUTED);
-    }
-
-    static void drawPanel(
-            TextGraphics graphics, int x, int y, int width, int height, String title, TextColor accent) {
-        if (width < 4 || height < 3)
-            return;
-        graphics.setBackgroundColor(PANEL);
-        graphics.fillRectangle(new TerminalPosition(x, y), new TerminalSize(width, height), ' ');
-        graphics.setForegroundColor(BORDER);
-        graphics.drawLine(x, y, x + width - 1, y, '─');
-        graphics.drawLine(x, y + height - 1, x + width - 1, y + height - 1, '─');
-        graphics.drawLine(x, y, x, y + height - 1, '│');
-        graphics.drawLine(x + width - 1, y, x + width - 1, y + height - 1, '│');
-        graphics.setCharacter(x, y, '┌');
-        graphics.setCharacter(x + width - 1, y, '┐');
-        graphics.setCharacter(x, y + height - 1, '└');
-        graphics.setCharacter(x + width - 1, y + height - 1, '┘');
-        put(graphics, x + 2, y, width - 4, " " + title + " ", accent, true);
-    }
-
-    void drawCpu(TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
-        RCpuSnapshot cpu = current.cpu();
-        int row = y + 1;
-        if (cpu == null) {
-            put(graphics, x + 2, row, width - 4, "Unavailable: " + current.errors().getOrDefault("CPU", "no data"), RED);
-            return;
-        }
-        int bottom = y + height - 1;
-        if (row >= bottom)
-            return;
-        put(graphics, x + 2, row, width - 4, shorten(cpu.model(), width - 5), TEXT);
-        row++;
-        if (row < bottom)
-            row = gauge(graphics, x + 2, row, width - 4, "TOTAL", cpu.totalUsagePercent(), TEAL);
-        if (row < bottom) {
-            put(graphics, x + 2, row, width - 4,
-                    "15m " + sparkline(telemetry.cpuHistory().samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), width - 18)
-                    + age(telemetry.cpuHistory()), TEAL);
-            row++;
-        }
-        if (row < bottom) {
-            put(graphics, x + 2, row, width - 4,
-                    "Temp " + temperature(cpu.temperatureCelsius()) + "   "
-                    + cpu.logicalProcessors() + " threads",
-                    MUTED);
-            row++;
-        }
-        int coresPerLine = Math.max(1, (width - 5) / 12);
-        for (int index = 0; index < cpu.cores().size() && row < bottom; index += coresPerLine) {
-            StringBuilder line = new StringBuilder();
-            for (int core = index; core < Math.min(index + coresPerLine, cpu.cores().size()); core++) {
-                if (!line.isEmpty())
-                    line.append("  ");
-                RCpuSnapshot.Core value = cpu.cores().get(core);
-                line.append("C").append(value.index()).append(' ')
-                        .append(percent(value.usagePercent())).append(' ')
-                        .append(shortFrequency(value.frequencyHz()));
-            }
-            put(graphics, x + 2, row, width - 4, line.toString(), BLUE);
-            row++;
-        }
-    }
-
-    void drawMemory(TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
-        RMemorySnapshot memory = current.memory();
-        if (memory == null) {
-            put(graphics, x + 2, y + 1, width - 4,
-                    "Unavailable: " + current.errors().getOrDefault("RAM", "no data"), RED);
-            return;
-        }
-        int bottom = y + height - 1;
-        int row = gauge(graphics, x + 2, y + 1, width - 4, "RAM", ratio(memory.usedBytes(), memory.totalBytes()),
-                BLUE);
-        if (row < bottom) {
-            put(graphics, x + 2, row, width - 4,
-                    gib(memory.usedBytes()) + " / " + gib(memory.totalBytes()) + " GiB used",
-                    TEXT);
-            row++;
-        }
-        if (row < y + height - 1) {
-            put(graphics, x + 2, row, width - 4,
-                    "15m " + sparkline(telemetry.memoryHistory().samples(TimeSeriesBuffer.Range.FIFTEEN_MINUTES), width - 18)
-                    + age(telemetry.memoryHistory()), BLUE);
-            row++;
-        }
-        if (row < y + height - 1)
-            row = gauge(graphics, x + 2, row, width - 4, "SWAP",
-                    ratio(memory.swapUsedBytes(), memory.swapTotalBytes()), PURPLE);
-        if (row < y + height - 1)
-            put(graphics, x + 2, row, width - 4,
-                    gib(memory.swapUsedBytes()) + " / " + gib(memory.swapTotalBytes()) + " GiB used", MUTED);
-    }
-
-    void drawGpu(TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
-        List<RGpuSnapshot> gpus = current.gpu();
-        if (gpus == null || gpus.isEmpty()) {
-            put(graphics, x + 2, y + 1, width - 4, "No graphics device detected", MUTED);
-            String gpuErr = current.errors().get("GPU");
-            if (gpuErr != null)
-                put(graphics, x + 2, y + 2, width - 4, shorten(gpuErr, width - 5), ORANGE);
-            return;
-        }
-        int row = y + 1;
-        for (RGpuSnapshot device : gpus) {
-            if (row >= y + height - 1)
-                break;
-            put(graphics, x + 2, row, width - 4,
-                    shorten(device.vendor() + "  " + device.name(), width - 5), TEXT);
-            row++;
-            if (row < y + height - 1)
-                row = gauge(graphics, x + 2, row, width - 4, "GPU", device.utilizationPercent(), PURPLE);
-            if (row < y + height - 1) {
-                put(graphics, x + 2, row, width - 4,
-                        "VRAM " + memory(device.memoryUsedBytes()) + " / " + memory(device.memoryTotalBytes())
-                        + "   " + temperature(device.temperatureCelsius()),
-                        MUTED);
-                row++;
-            }
-            if (row < y + height - 1) {
-                put(graphics, x + 2, row, width - 4,
-                        "P " + watts(device.powerWatts()) + "/" + watts(device.powerLimitWatts())
-                        + "   C " + mhz(device.graphicsClockMhz())
-                        + "   M " + mhz(device.memoryClockMhz()),
-                        MUTED);
-                row++;
-            }
-        }
-        String error = current.errors().get("GPU");
-        if (error != null && row < y + height - 1)
-            put(graphics, x + 2, row, width - 4, "Partial metrics: " + error, ORANGE);
-    }
-
-    void drawServices(
-            TextGraphics graphics, RDashboardSnapshot current, int x, int y, int width, int height) {
-        List<RServiceSnapshot> services = current.services();
-        int usableRows = Math.max(0, height - 3);
-        if (services.isEmpty()) {
-            put(graphics, x + 2, y + 1, width - 4, telemetry.serviceMessage(), MUTED);
-            return;
-        }
-        int visible = Math.min(services.size(), usableRows);
-        int selectedIdx = Math.max(0, Math.min(selectedService.get(), services.size() - 1));
-        int start = Math.max(0, Math.min(selectedIdx - visible + 1, services.size() - visible));
-        for (int row = 0; row < visible; row++) {
-            int index = start + row;
-            RServiceSnapshot service = services.get(index);
-            boolean selected = index == selectedIdx;
-            String state = "active".equalsIgnoreCase(service.active()) ? "●" : "○";
-            String line = state + " " + shorten(service.unit(), Math.max(8, width / 2))
-                    + "  " + service.active() + "/" + service.sub();
-            put(graphics, x + 2, y + 1 + row, width - 4, line, selected ? TEAL : serviceColor(service));
-        }
-        if (height > 3)
-            put(graphics, x + 2, y + height - 2, width - 4, telemetry.serviceMessage(), MUTED);
-    }
-
-    private static int gauge(
-            TextGraphics graphics, int x, int y, int width, String label, Double value, TextColor accent) {
-        if (width < 10) {
-            put(graphics, x, y, width, label + " " + percent(value), accent);
-            return y + 1;
-        }
-        String valueText = percent(value);
-        int barWidth = Math.max(4, width - label.length() - valueText.length() - 4);
-        put(graphics, x, y, label.length(), label, MUTED, true);
-        int barX = x + label.length() + 1;
-        int filled = value == null ? 0 : (int) Math.round(barWidth * Math.max(0, Math.min(100, value)) / 100);
-        put(graphics, barX, y, filled, BAR_FULL.repeat(filled), accent);
-        put(graphics, barX + filled, y, barWidth - filled, BAR_EMPTY.repeat(barWidth - filled), BORDER);
-        put(graphics, barX + barWidth + 1, y, valueText.length(), valueText, accent, true);
-        return y + 1;
-    }
-
-    private static TextColor serviceColor(RServiceSnapshot service) {
-        return service.active().equalsIgnoreCase("active") ? GREEN : MUTED;
-    }
-
-    private static void put(TextGraphics graphics, int x, int y, int width, String text, TextColor color) {
-        put(graphics, x, y, width, text, color, false);
-    }
-
-    private static void put(
-            TextGraphics graphics, int x, int y, int width, String text, TextColor color, boolean bold) {
-        if (width <= 0 || text == null)
-            return;
-        String clipped = text.substring(0, Math.min(text.length(), width));
-        graphics.setForegroundColor(color);
-        if (bold)
-            graphics.putString(x, y, clipped, com.googlecode.lanterna.SGR.BOLD);
-        else
-            graphics.putString(x, y, clipped);
-    }
-
-    private static String shorten(String value, int maxLength) {
-        if (value.length() <= maxLength)
-            return value;
-        return maxLength <= 1 ? value.substring(0, maxLength) : value.substring(0, maxLength - 1) + "…";
-    }
-
-    private static double ratio(long used, long total) {
-        return total == 0 ? 0.0 : Math.min(100.0, used * 100.0 / total);
-    }
-
-    private static String percent(Double value) {
-        return value == null ? "n/a" : String.format("%.0f%%", value);
-    }
-
-    static String decimal(Double value) {
-        return value == null ? "n/a" : String.format("%.2f", value);
-    }
-
-    private static String gib(long bytes) {
-        return String.format("%.1f", bytes / (1024.0 * 1024 * 1024));
-    }
-
-    private static String memory(Long bytes) {
-        return bytes == null ? "n/a" : String.format("%.1fG", bytes / (1024.0 * 1024 * 1024));
-    }
-
-    private static String temperature(Double celsius) {
-        return celsius == null ? "n/a" : String.format("%.0f°C", celsius);
-    }
-
-    private static String watts(Double value) {
-        return value == null ? "n/a" : String.format("%.0fW", value);
-    }
-
-    private static String mhz(Long value) {
-        return value == null ? "n/a" : value + "MHz";
-    }
-
-    private static String shortFrequency(Long hertz) {
-        return hertz == null ? "n/a" : String.format("%.1fG", hertz / 1_000_000_000.0);
-    }
-
-    private static String age(TimeSeriesBuffer buffer) {
-        Duration age = buffer.latestAge();
-        if (age == null || age.compareTo(Duration.ofSeconds(2)) <= 0)
-            return "";
-        return "  age " + Math.max(1, age.toSeconds()) + "s";
-    }
-
-    private static String sparkline(double[] values, int width) {
-        if (values.length == 0 || width <= 0)
-            return "waiting for samples";
-        int start = Math.max(0, values.length - width);
-        StringBuilder line = new StringBuilder(values.length - start);
-        for (int index = start; index < values.length; index++) {
-            if (Double.isNaN(values[index])) {
-                line.append(' ');
-                continue;
-            }
-            double value = Math.max(0, Math.min(100, values[index]));
-            line.append(SPARKLINE[(int) Math.round(value / 100 * (SPARKLINE.length - 1))]);
-        }
-        return line.toString();
     }
 }

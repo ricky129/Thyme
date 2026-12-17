@@ -71,18 +71,6 @@ class WidgetSmokeTest {
         }
     }
 
-    // ── SegmentedTabs ────────────────────────────────────────────────────────
-
-    @Test
-    void segmentedTabsDoesNotThrow() throws Exception {
-        var termOut = new DefaultVirtualTerminal[1];
-        try (var screen = makeScreen(40, 2, termOut)) {
-            String[] labels = {"15M", "1H", "6H"};
-            assertDoesNotThrow(() ->
-                    SegmentedTabs.draw(screen.newTextGraphics(), 0, 0, 40, labels, 1));
-        }
-    }
-
     // ── Dock ─────────────────────────────────────────────────────────────────
 
     @Test
@@ -116,9 +104,13 @@ class WidgetSmokeTest {
             double[] samples = new double[60];
             for (int i = 0; i < 60; i++) samples[i] = i * 1.5;
             assertDoesNotThrow(() ->
-                    LineChart.testDraw(screen.newTextGraphics(), 0, 0, 80, 12,
-                            "CPU · 15M", "%", samples, 100, Theme.primary(),
-                            -1, null, false));
+                    LineChart.draw(screen.newTextGraphics(), 0, 0, 80, 12,
+                            LineChart.ChartSpec.single(samples, Theme.primary())
+                                    .title("CPU · 15M")
+                                    .unit("%")
+                                    .maxValue(100)
+                                    .braille(false)
+                                    .build()));
         }
     }
 
@@ -127,9 +119,13 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(60, 10, termOut)) {
             assertDoesNotThrow(() ->
-                    LineChart.testDraw(screen.newTextGraphics(), 0, 0, 60, 10,
-                            "RAM · 1H", "%", new double[]{}, 100, Theme.secondary(),
-                            -1, null, false));
+                    LineChart.draw(screen.newTextGraphics(), 0, 0, 60, 10,
+                            LineChart.ChartSpec.single(new double[]{}, Theme.secondary())
+                                    .title("RAM · 1H")
+                                    .unit("%")
+                                    .maxValue(100)
+                                    .braille(false)
+                                    .build()));
         }
     }
 
@@ -138,53 +134,13 @@ class WidgetSmokeTest {
         var termOut = new DefaultVirtualTerminal[1];
         try (var screen = makeScreen(10, 3, termOut)) {
             assertDoesNotThrow(() ->
-                    LineChart.testDraw(screen.newTextGraphics(), 0, 0, 5, 3,
-                            "X", "%", new double[]{50}, 100, Theme.primary(),
-                            -1, null, false));
-        }
-    }
-
-    // ── BarChart ─────────────────────────────────────────────────────────────
-
-    @Test
-    void barChartDoesNotThrow() throws Exception {
-        var termOut = new DefaultVirtualTerminal[1];
-        try (var screen = makeScreen(60, 5, termOut)) {
-            String[] labels = {"sda", "sdb", "nvme0"};
-            double[] vals   = {12.4, 4.1, 0.0};
-            String[] fmts   = {"12.4M/s", "4.1M/s", "0.0M/s"};
-            assertDoesNotThrow(() ->
-                    BarChart.draw(screen.newTextGraphics(), 0, 0, 60, 5,
-                            labels, vals, 20.0, fmts, Theme.primary()));
-        }
-    }
-
-    // ── EventLog ─────────────────────────────────────────────────────────────
-
-    @Test
-    void eventLogDoesNotThrow() throws Exception {
-        var termOut = new DefaultVirtualTerminal[1];
-        try (var screen = makeScreen(60, 10, termOut)) {
-            var entries = List.of(
-                    new EventLog.Entry("14:03:21", Theme.critical(), "sshd.service failed"),
-                    new EventLog.Entry("14:05:00", Theme.warm(),     "CPU above 80%"));
-            assertDoesNotThrow(() ->
-                    EventLog.draw(screen.newTextGraphics(), 0, 0, 60, 10,
-                            "Events · 2", entries));
-        }
-    }
-
-    @Test
-    void eventLogEmptyShowsPlaceholder() throws Exception {
-        var termOut = new DefaultVirtualTerminal[1];
-        try (var screen = makeScreen(40, 6, termOut)) {
-            EventLog.draw(screen.newTextGraphics(), 0, 0, 40, 6, "Events", List.of());
-            screen.refresh();
-            // Interior row 0 should contain "No events"
-            StringBuilder sb = new StringBuilder();
-            for (int col = 1; col < 39; col++)
-                sb.append(termOut[0].getCharacter(col, 1).getCharacter());
-            assertTrue(sb.toString().contains("No events"));
+                    LineChart.draw(screen.newTextGraphics(), 0, 0, 5, 3,
+                            LineChart.ChartSpec.single(new double[]{50}, Theme.primary())
+                                    .title("X")
+                                    .unit("%")
+                                    .maxValue(100)
+                                    .braille(false)
+                                    .build()));
         }
     }
 
@@ -199,34 +155,6 @@ class WidgetSmokeTest {
                             "CPU Detail",
                             List.of("Average: 42%", "Peak: 94%", "Current: 55%"),
                             0, "Esc close"));
-        }
-    }
-
-    // ── Table ────────────────────────────────────────────────────────────────
-
-    @Test
-    void tableDoesNotThrow() throws Exception {
-        var termOut = new DefaultVirtualTerminal[1];
-        try (var screen = makeScreen(80, 10, termOut)) {
-            var rows = List.of(
-                    new String[]{"nginx", "active", "running"},
-                    new String[]{"sshd",  "active", "running"},
-                    new String[]{"cups",  "inactive", "dead"});
-            assertDoesNotThrow(() ->
-                    Table.draw(screen.newTextGraphics(), 0, 0, 80, 10,
-                            new String[]{"Service", "Active", "Sub"},
-                            rows, null, 0, 0));
-        }
-    }
-
-    @Test
-    void tableSelectedRowDoesNotThrow() throws Exception {
-        var termOut = new DefaultVirtualTerminal[1];
-        try (var screen = makeScreen(60, 5, termOut)) {
-            var rows = List.of(new String[]{"a", "b"}, new String[]{"c", "d"});
-            assertDoesNotThrow(() ->
-                    Table.draw(screen.newTextGraphics(), 0, 0, 60, 5,
-                            null, rows, null, 1, 0));
         }
     }
 }

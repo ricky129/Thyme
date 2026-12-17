@@ -10,6 +10,7 @@ import com.googlecode.lanterna.screen.Screen;
 import com.googlecode.lanterna.screen.TerminalScreen;
 import com.googlecode.lanterna.terminal.virtual.DefaultVirtualTerminal;
 import com.ricky.thyme.feature.telemetry.IViewerPresence;
+import com.ricky.thyme.ui.PageChrome;
 import com.ricky.thyme.ui.Theme;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -278,23 +279,23 @@ class ContainerPageTest {
     void computesNonOverlappingCardsAndHitTestingAcrossBreakpointsAndScroll() {
         for (TerminalSize size : SIZES) {
             for (int count : List.of(1, 5, 13, 40)) {
-                int cols = ContainerPage.gridColumns(size.getColumns());
+                int cols = ContainerRenderer.gridColumns(size.getColumns());
                 int rows = (count + cols - 1) / cols;
-                int visible = ContainerPage.visibleRows(size);
+                int visible = ContainerRenderer.visibleRows(size);
                 for (int scroll : List.of(0, Math.max(0, rows - visible))) {
-                    List<ContainerPage.CardRect> cards = ContainerPage.computeCards(size, count, scroll);
+                    List<ContainerRenderer.CardRect> cards = ContainerRenderer.computeCards(size, count, scroll);
                     assertFalse(cards.isEmpty());
                     for (int i = 0; i < cards.size(); i++) {
-                        ContainerPage.CardRect card = cards.get(i);
+                        ContainerRenderer.CardRect card = cards.get(i);
                         assertTrue(card.width() >= 20, "card too narrow at " + size);
                         assertTrue(card.x() >= 0 && card.x() + card.width() <= size.getColumns());
                         assertTrue(card.y() >= 2 && card.y() + card.height() <= size.getRows() - 1);
-                        assertEquals(card.containerIndex(), ContainerPage.hitTestCard(
+                        assertEquals(card.containerIndex(), ContainerRenderer.hitTestCard(
                                 size, count, scroll, card.x(), card.y()));
-                        assertEquals(card.containerIndex(), ContainerPage.hitTestCard(size, count, scroll,
+                        assertEquals(card.containerIndex(), ContainerRenderer.hitTestCard(size, count, scroll,
                                 card.x() + card.width() - 1, card.y() + card.height() - 1));
                         for (int j = i + 1; j < cards.size(); j++) {
-                            ContainerPage.CardRect other = cards.get(j);
+                            ContainerRenderer.CardRect other = cards.get(j);
                             boolean separated = card.x() + card.width() <= other.x()
                                     || other.x() + other.width() <= card.x()
                                     || card.y() + card.height() <= other.y()
@@ -304,7 +305,7 @@ class ContainerPageTest {
                     }
                 }
             }
-            assertEquals(-1, ContainerPage.hitTestCard(size, 5, 0, 0, 0));
+            assertEquals(-1, ContainerRenderer.hitTestCard(size, 5, 0, 0, 0));
         }
     }
 
@@ -360,13 +361,13 @@ class ContainerPageTest {
         TerminalSize size = new TerminalSize(120, 35);
         writeSnapshot("containers-click", size, page);
 
-        ContainerPage.CardRect card = ContainerPage.computeCards(size, 3, 0).get(1);
+        ContainerRenderer.CardRect card = ContainerRenderer.computeCards(size, 3, 0).get(1);
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                 new TerminalPosition(card.x() + 2, card.y() + 2)));
         assertTrue(page.capturesGlobalNavigation());
         assertEquals("svc-1", textContainerName(page));
 
-        ContainerPage.OverlayRect overlay = ContainerPage.computeDetailRect(size);
+        PageChrome.OverlayRect overlay = PageChrome.computeOverlayRect(size);
         page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1,
                 new TerminalPosition(overlay.x() + 3, overlay.y() + 3)));
         assertTrue(page.capturesGlobalNavigation(), "clicks inside the overlay keep it open");

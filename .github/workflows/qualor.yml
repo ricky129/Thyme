@@ -27,7 +27,7 @@ jobs:
       - name: Build with Maven
         run: ./mvnw test-compile
 
-      - uses: qualor-dev/scan-action@v0.15
+      - uses: qualor-dev/scan-action@v0.20
         with:
           server-url: ${{ vars.QUALOR_URL }}
           token: ${{ secrets.QUALOR_TOKEN }}

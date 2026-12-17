@@ -8,7 +8,8 @@ import com.ricky.thyme.feature.cpu.RCpuSnapshot;
 import com.ricky.thyme.feature.gpu.RGpuSnapshot;
 import com.ricky.thyme.feature.memory.RMemorySnapshot;
 import com.ricky.thyme.feature.telemetry.TimeSeriesBuffer;
-import com.ricky.thyme.ui.Shell;
+import com.ricky.thyme.ui.Format;
+import com.ricky.thyme.ui.PageChrome;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Gauge;
 import com.ricky.thyme.ui.widgets.LineChart;
@@ -80,8 +81,14 @@ final class DashboardTileDetails {
                     pw >= 20 ? "waiting for samples" : "waiting");
             return;
         }
-        LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", samples, 100.0,
-                Theme.cpuSeries(), Theme.cpuGradient(), timeLabels, Theme.BRAILLE);
+        LineChart.draw(graphics, ix, iy, iw, ih,
+                LineChart.ChartSpec.single(samples, Theme.cpuSeries(), Theme.cpuGradient())
+                        .compact()
+                        .unit("%")
+                        .maxValue(100.0)
+                        .xLabels(timeLabels)
+                        .braille(Theme.BRAILLE)
+                        .build());
     }
 
     static void drawRamTile(
@@ -133,8 +140,14 @@ final class DashboardTileDetails {
                     pw >= 20 ? "waiting for samples" : "waiting");
             return;
         }
-        LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", memSamples,
-                100.0, Theme.memorySeries(), null, timeLabels, Theme.BRAILLE);
+        LineChart.draw(graphics, ix, iy, iw, ih,
+                LineChart.ChartSpec.single(memSamples, Theme.memorySeries())
+                        .compact()
+                        .unit("%")
+                        .maxValue(100.0)
+                        .xLabels(timeLabels)
+                        .braille(Theme.BRAILLE)
+                        .build());
     }
 
     static void drawGpuTile(
@@ -196,8 +209,14 @@ final class DashboardTileDetails {
                     pw >= 20 ? "waiting for samples" : "waiting");
             return;
         }
-        LineChart.drawCompact(graphics, ix, iy, iw, ih, "%", samples,
-                100.0, Theme.gpuSeries(), Theme.gpuGradient(), timeLabels, Theme.BRAILLE);
+        LineChart.draw(graphics, ix, iy, iw, ih,
+                LineChart.ChartSpec.single(samples, Theme.gpuSeries(), Theme.gpuGradient())
+                        .compact()
+                        .unit("%")
+                        .maxValue(100.0)
+                        .xLabels(timeLabels)
+                        .braille(Theme.BRAILLE)
+                        .build());
     }
 
     static void drawFilesystemTile(
@@ -262,10 +281,16 @@ final class DashboardTileDetails {
 
         int capacity = LineChart.compactSampleCapacity(iw, ih, "MB/s", Theme.BRAILLE);
         double maxValue = DashboardOverviewRenderer.diskScaleOver(readSamples, writeSamples, capacity);
-        LineChart.drawCompactMirrored(graphics, ix, iy, iw, ih, "MB/s",
-                new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
-                new LineChart.Series("write", writeSamples, Theme.swapSeries(), false),
-                maxValue, timeLabels, Theme.BRAILLE);
+        LineChart.draw(graphics, ix, iy, iw, ih,
+                LineChart.ChartSpec.mirrored(
+                                new LineChart.Series("read", readSamples, Theme.ioSeries(), false, Theme.ioGradient()),
+                                new LineChart.Series("write", writeSamples, Theme.swapSeries(), false))
+                        .compact()
+                        .unit("MB/s")
+                        .maxValue(maxValue)
+                        .xLabels(timeLabels)
+                        .braille(Theme.BRAILLE)
+                        .build());
     }
 
     private static void drawFilesystemTitle(
@@ -500,9 +525,10 @@ final class DashboardTileDetails {
             int cursor,
             boolean explainer,
             String rangeTabsText,
-            String[] timeLabels) {
-        DashboardOverviewRenderer.OverlayRect rect =
-                DashboardOverviewRenderer.computeOverlayRect(new TerminalSize(termWidth, termHeight + 1));
+            String[] timeLabels,
+            boolean touchMode) {
+        PageChrome.OverlayRect rect =
+                PageChrome.computeOverlayRect(new TerminalSize(termWidth, termHeight + 1));
         if (rect == null)
             return;
         boolean fullWidth = termWidth < 100;
@@ -513,7 +539,6 @@ final class DashboardTileDetails {
         graphics.setBackgroundColor(Theme.surface());
         int fillHeight = fullWidth ? termHeight - oy : oh;
         graphics.fillRectangle(new TerminalPosition(ox, oy), new TerminalSize(ow, Math.max(1, fillHeight)), ' ');
-        boolean touchMode = Shell.isTouchMode();
         Panel.draw(graphics, ox, oy, ow, oh, touchMode ? "GPU" : "GPU  ·  Esc close", Theme.overlayBorder());
 
         int ix = ox + 2;
@@ -565,10 +590,18 @@ final class DashboardTileDetails {
         int reservedBelow = legendH + cursorH + explainerH + telemetryPanelH + 2;
         int chartH = Math.max(4, oh - 4 - reservedBelow);
 
-        LineChart.drawMulti(graphics, ox + 1, chartY, ow - 2, chartH, "GPU", "%", List.of(
-                new LineChart.Series("gpu", gpuSamples, Theme.gpuSeries(), false, Theme.gpuGradient()),
-                new LineChart.Series("vram", vramSamples, Theme.memorySeries(), true)),
-                100.0, cursor, compact ? coverage : null, timeLabels, Theme.BRAILLE);
+        LineChart.draw(graphics, ox + 1, chartY, ow - 2, chartH,
+                LineChart.ChartSpec.multi(List.of(
+                                new LineChart.Series("gpu", gpuSamples, Theme.gpuSeries(), false, Theme.gpuGradient()),
+                                new LineChart.Series("vram", vramSamples, Theme.memorySeries(), true)))
+                        .title("GPU")
+                        .unit("%")
+                        .maxValue(100.0)
+                        .cursor(cursor)
+                        .coverageNote(compact ? coverage : null)
+                        .xLabels(timeLabels)
+                        .braille(Theme.BRAILLE)
+                        .build());
 
         int curY = chartY + chartH;
         if (!compact) {
@@ -960,13 +993,7 @@ final class DashboardTileDetails {
     }
 
     static String formatBytesBinary(Long bytes) {
-        if (bytes == null)
-            return "n/a";
-        if (bytes >= BYTES_PER_GIB)
-            return String.format(Locale.US, "%.2f GiB", bytes / BYTES_PER_GIB);
-        if (bytes >= BYTES_PER_MIB)
-            return String.format(Locale.US, "%.0f MiB", bytes / BYTES_PER_MIB);
-        return String.format(Locale.US, "%.0f KiB", bytes / BYTES_PER_KIB);
+        return Format.formatBytesBinary(bytes);
     }
 
     static String formatVramUsed(RGpuSnapshot gpu) {

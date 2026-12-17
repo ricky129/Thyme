@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ricky.thyme.feature.containers.IDockerEngineClient.Response;
 import java.io.ByteArrayOutputStream;
+import com.ricky.thyme.ui.Format;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -144,7 +145,7 @@ public final class DockerContainerProvider implements IContainerProvider {
                                     else if (memDetail.path("total_inactive_file").isIntegralNumber())
                                         cache = memDetail.get("total_inactive_file").asLong();
                                     long used = Math.max(0L, memUsageRaw - cache);
-                                    memoryUsage = formatBinaryBytes(used);
+                                    memoryUsage = Format.formatBinaryBytes(used);
                                     if (memLimit > 0)
                                         memoryPercent = String.format(
                                                 Locale.ROOT, "%.2f%%", used / (double) memLimit * 100.0);
@@ -158,7 +159,7 @@ public final class DockerContainerProvider implements IContainerProvider {
                                         rx += Math.max(0L, iface.path("rx_bytes").asLong(0L));
                                         tx += Math.max(0L, iface.path("tx_bytes").asLong(0L));
                                     }
-                                    networkIo = formatDecimalBytes(rx) + " / " + formatDecimalBytes(tx);
+                                    networkIo = Format.formatDecimalBytes(rx) + " / " + Format.formatDecimalBytes(tx);
                                 }
 
                                 JsonNode blkEntries = statsRoot.path("blkio_stats").path("io_service_bytes_recursive");
@@ -173,7 +174,7 @@ public final class DockerContainerProvider implements IContainerProvider {
                                         else if ("write".equalsIgnoreCase(op))
                                             write += val;
                                     }
-                                    blockIo = formatDecimalBytes(read) + " / " + formatDecimalBytes(write);
+                                    blockIo = Format.formatDecimalBytes(read) + " / " + Format.formatDecimalBytes(write);
                                 }
 
                                 JsonNode pidsCurrent = statsRoot.path("pids_stats").path("current");
@@ -230,32 +231,6 @@ public final class DockerContainerProvider implements IContainerProvider {
         if (cause instanceof RuntimeException runtime)
             throw runtime;
         return new IOException("Container enrichment failed", error);
-    }
-
-    static String formatBinaryBytes(long bytes) {
-        if (bytes < 1024L)
-            return bytes + "B";
-        double kib = bytes / 1024.0;
-        if (kib < 1024.0)
-            return String.format(Locale.ROOT, "%.1fKiB", kib);
-        double mib = kib / 1024.0;
-        if (mib < 1024.0)
-            return String.format(Locale.ROOT, "%.1fMiB", mib);
-        double gib = mib / 1024.0;
-        return String.format(Locale.ROOT, "%.2fGiB", gib);
-    }
-
-    static String formatDecimalBytes(long bytes) {
-        if (bytes < 1000L)
-            return bytes + "B";
-        double kb = bytes / 1000.0;
-        if (kb < 1000.0)
-            return String.format(Locale.ROOT, "%.1fkB", kb);
-        double mb = kb / 1000.0;
-        if (mb < 1000.0)
-            return String.format(Locale.ROOT, "%.1fMB", mb);
-        double gb = mb / 1000.0;
-        return String.format(Locale.ROOT, "%.2fGB", gb);
     }
 
     private static String formatDurationAge(Duration duration) {

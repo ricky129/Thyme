@@ -5,7 +5,7 @@ import com.googlecode.lanterna.TerminalSize;
 import com.googlecode.lanterna.TextColor;
 import com.googlecode.lanterna.graphics.TextGraphics;
 import com.ricky.thyme.feature.telemetry.EventLogBuffer;
-import com.ricky.thyme.ui.Shell;
+import com.ricky.thyme.ui.PageChrome;
 import com.ricky.thyme.ui.Theme;
 import com.ricky.thyme.ui.widgets.Panel;
 import com.ricky.thyme.ui.widgets.StatusPill;
@@ -54,10 +54,13 @@ final class EventsOverlayRenderer {
     }
 
     static ControlHit hitTestControl(TerminalSize size, boolean hasFilter, int col, int row) {
-        DashboardOverviewRenderer.OverlayRect rect = DashboardOverviewRenderer.computeOverlayRect(size);
+        return hitTestControl(size, hasFilter, col, row, false);
+    }
+
+    static ControlHit hitTestControl(TerminalSize size, boolean hasFilter, int col, int row, boolean touchMode) {
+        PageChrome.OverlayRect rect = PageChrome.computeOverlayRect(size);
         if (rect == null)
             return null;
-        boolean touchMode = Shell.isTouchMode();
         boolean rowMatches = touchMode
                 ? row >= rect.y() + 1 && row <= rect.y() + 3
                 : row == rect.y() + 2;
@@ -78,9 +81,10 @@ final class EventsOverlayRenderer {
             EventLogBuffer eventLog,
             boolean filteringEvents,
             String eventFilter,
-            int selectedIndex) {
-        DashboardOverviewRenderer.OverlayRect rect =
-                DashboardOverviewRenderer.computeOverlayRect(new TerminalSize(termWidth, termHeight));
+            int selectedIndex,
+            boolean touchMode) {
+        PageChrome.OverlayRect rect =
+                PageChrome.computeOverlayRect(new TerminalSize(termWidth, termHeight));
         if (rect == null)
             return;
         boolean fullWidth = termWidth < 100;
@@ -89,7 +93,6 @@ final class EventsOverlayRenderer {
         int ow = rect.width();
         int oh = rect.height();
 
-        boolean touchMode = Shell.isTouchMode();
         graphics.setBackgroundColor(Theme.surface());
         int fillHeight = fullWidth ? termHeight - 1 - oy : oh;
         graphics.fillRectangle(new TerminalPosition(ox, oy), new TerminalSize(ow, Math.max(1, fillHeight)), ' ');

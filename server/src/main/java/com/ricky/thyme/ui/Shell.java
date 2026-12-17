@@ -33,20 +33,30 @@ public final class Shell {
     static final long IDLE_POLL_NANOS = 250_000_000L;
     private static final long MAX_RENDER_DELAY_NANOS = 1_000_000_000L;
 
-    public record Options(boolean allowQuit, IViewerPresence viewerPresence, Consumer<Executor> onViewerAttach) {
+    public record Options(
+            boolean allowQuit,
+            IViewerPresence viewerPresence,
+            Consumer<Executor> onViewerAttach,
+            UiContext uiContext) {
         public static final Options DEFAULT = new Options(true, IViewerPresence.ALWAYS_ACTIVE, executor -> {
             // no-op
-        });
+        }, UiContext.DEFAULT);
 
         public Options {
             viewerPresence = viewerPresence == null ? IViewerPresence.ALWAYS_ACTIVE : viewerPresence;
             onViewerAttach = onViewerAttach == null ? executor -> {
                 // no-op
             } : onViewerAttach;
+            uiContext = uiContext == null ? UiContext.DEFAULT : uiContext;
+        }
+
+        public Options(boolean allowQuit, IViewerPresence viewerPresence, Consumer<Executor> onViewerAttach) {
+            this(allowQuit, viewerPresence, onViewerAttach, UiContext.DEFAULT);
         }
 
         public Options(boolean allowQuit, IViewerPresence viewerPresence, Runnable onViewerAttach) {
-            this(allowQuit, viewerPresence, onViewerAttach == null ? null : executor -> onViewerAttach.run());
+            this(allowQuit, viewerPresence, onViewerAttach == null ? null : executor -> onViewerAttach.run(),
+                    UiContext.DEFAULT);
         }
     }
 
@@ -64,16 +74,7 @@ public final class Shell {
     private final PageRegistry registry;
     private final Options options;
     private final AtomicBoolean helpActive = new AtomicBoolean(false);
-    private static final AtomicBoolean TOUCH_MODE = new AtomicBoolean(false);
     private TerminalSize lastTerminalSize;
-
-    public static boolean isTouchMode() {
-        return TOUCH_MODE.get();
-    }
-
-    public static void setTouchMode(boolean touch) {
-        TOUCH_MODE.set(touch);
-    }
 
     public Shell(Page page) {
         this(PageRegistry.of(page));
@@ -94,6 +95,9 @@ public final class Shell {
             throw new IllegalArgumentException("the shell requires a page registry");
         this.registry = registry;
         this.options = options == null ? Options.DEFAULT : options;
+        for (PageRegistry.Entry entry : registry.entries()) {
+            entry.page().setUiContext(this.options.uiContext());
+        }
     }
 
     public void run() throws IOException {
@@ -182,7 +186,7 @@ public final class Shell {
         Page previous = registry.active();
         if (key instanceof MouseAction mouse) {
             if (mouse.isMouseDown() && mouse.getButton() == 1
-                    && !isTouchMode()
+                    && !options.uiContext().touchMode()
                     && !registry.active().capturesGlobalNavigation()
                     && lastTerminalSize != null
                     && mouse.getPosition() != null

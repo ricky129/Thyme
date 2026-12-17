@@ -42,13 +42,15 @@ class UiSnapshotTest {
                 EventLogBuffer.Severity.WARM, "CPU threshold"));
 
         for (TerminalSize size : SIZES) {
+            TelemetryView telemetry = TelemetryView.builder(snapshot)
+                    .cpuHistory(cpu).memoryHistory(memory).networkRxHistory(temperature)
+                    .gpuHistory(gpu).diskIoHistory(disk).eventLog(events).build();
             writeSnapshot("overview", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
-                            temperature, gpu, disk, events, null, 0, false));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize, telemetry,
+                            DashboardViewState.initial()));
             writeSnapshot("detail", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
-                            temperature, gpu, disk, events, null, 0, true,
-                            TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 899, false, true));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize, telemetry,
+                            DashboardViewState.builder().details(true).cursor(899).explainer(true).build()));
         }
         Path overview = Path.of("target", "ui-snapshots", "overview-120x35.txt");
         assertTrue(Files.exists(overview));
@@ -81,11 +83,16 @@ class UiSnapshotTest {
         int[] cursors = {89, -1, 50, -1};
         for (TerminalSize size : SIZES) {
             writeSnapshot("per-core", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
-                            history(25, 18), history(68, 900), history(5, 900), history(54, 900),
-                            history(12, 900), history(3.5, 900), new EventLogBuffer(), null,
-                            0, true, TimeSeriesBuffer.Range.ONE_HOUR, 17, true, true,
-                            cores, 2, cursors));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize,
+                            TelemetryView.builder(snapshot)
+                                    .cpuHistory(history(25, 18)).memoryHistory(history(68, 900))
+                                    .swapHistory(history(5, 900)).networkRxHistory(history(54, 900))
+                                    .gpuHistory(history(12, 900)).diskIoHistory(history(3.5, 900))
+                                    .coreHistories(cores).build(),
+                            DashboardViewState.builder()
+                                    .details(true).range(TimeSeriesBuffer.Range.ONE_HOUR)
+                                    .cursor(17).perCore(true).explainer(true)
+                                    .selectedCore(2).coreCursors(cursors).build()));
         }
         Path snapshotFile = Path.of("target", "ui-snapshots", "per-core-120x35.txt");
         assertTrue(Files.exists(snapshotFile));
@@ -104,12 +111,13 @@ class UiSnapshotTest {
         TerminalSize size = new TerminalSize(120, 35);
         RDashboardSnapshot snapshot = snapshot();
         writeSnapshot("ram-detail", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot,
-                        history(42, 900), history(68, 150), history(12, 150),
-                        history(54, 900), history(12, 900), history(3.5, 900),
-                        new EventLogBuffer(), null, 1, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 149, false, true,
-                        List.of(), 0, new int[0]));
+                DashboardOverviewRenderer.draw(graphics, terminalSize,
+                        TelemetryView.builder(snapshot)
+                                .cpuHistory(history(42, 900)).memoryHistory(history(68, 150))
+                                .swapHistory(history(12, 150)).networkRxHistory(history(54, 900))
+                                .gpuHistory(history(12, 900)).diskIoHistory(history(3.5, 900)).build(),
+                        DashboardViewState.builder()
+                                .selectedCard(1).details(true).cursor(149).explainer(true).build()));
         String text = Files.readString(Path.of("target", "ui-snapshots", "ram-detail-120x35.txt"));
         assertTrue(text.contains("● used"), "RAM detail must chart single used series");
         assertFalse(text.contains("▼ swap"), "RAM detail must not chart swap as a mirrored series");
@@ -130,34 +138,34 @@ class UiSnapshotTest {
         TimeSeriesBuffer gpu = history(12, 900);
         TimeSeriesBuffer disk = history(3.5, 900);
         TimeSeriesBuffer swap = history(5, 900);
+        TelemetryView fsView = TelemetryView.builder(snapshot)
+                .cpuHistory(cpu).memoryHistory(memory).swapHistory(swap)
+                .networkRxHistory(temperature).gpuHistory(gpu).diskIoHistory(disk)
+                .filesystemSeries(filesystems).build();
         for (TerminalSize size : SIZES) {
             writeSnapshot("filesystem-overview", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
-                            swap, temperature, gpu, disk, new EventLogBuffer(), null, 0, false,
-                            TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, true,
-                            List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize, fsView,
+                            DashboardViewState.builder().explainer(true).build()));
             writeSnapshot("disk-detail", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
-                            swap, temperature, gpu, disk, new EventLogBuffer(), null,
-                            ROverviewCard.SYSTEM_CARD_COUNT, true,
-                            TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
-                            List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false,
-                            false, "", 1));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize, fsView,
+                            DashboardViewState.builder()
+                                    .selectedCard(ROverviewCard.SYSTEM_CARD_COUNT)
+                                    .details(true).cursor(898).explainer(true).selectedFilesystem(1).build()));
         }
         writeSnapshot("disk-detail-read", new TerminalSize(120, 35), (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot, cpu, memory,
-                        swap, temperature, new TimeSeriesBuffer(), RGpuSeries.ofUtilization(gpu), disk,
-                        new EventLogBuffer(), null, ROverviewCard.SYSTEM_CARD_COUNT, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
-                        List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems,
-                        DashboardOverviewRenderer.FilesystemIoMode.READ, false, "", 1, false, false, 0));
+                DashboardOverviewRenderer.draw(graphics, terminalSize, fsView,
+                        DashboardViewState.builder()
+                                .selectedCard(ROverviewCard.SYSTEM_CARD_COUNT)
+                                .details(true).cursor(898).explainer(true)
+                                .filesystemIoMode(DashboardOverviewRenderer.FilesystemIoMode.READ)
+                                .selectedFilesystem(1).build()));
         writeSnapshot("disk-detail-write", new TerminalSize(120, 35), (graphics, terminalSize) ->
-                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot, cpu, memory,
-                        swap, temperature, gpu, disk, new EventLogBuffer(), null,
-                        ROverviewCard.SYSTEM_CARD_COUNT, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
-                        List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, true,
-                        false, "", 1));
+                DashboardOverviewRenderer.draw(graphics, terminalSize, fsView,
+                        DashboardViewState.builder()
+                                .selectedCard(ROverviewCard.SYSTEM_CARD_COUNT)
+                                .details(true).cursor(898).explainer(true)
+                                .filesystemIoMode(DashboardOverviewRenderer.FilesystemIoMode.WRITE)
+                                .selectedFilesystem(1).build()));
         String overview = Files.readString(
                 Path.of("target", "ui-snapshots", "filesystem-overview-120x35.txt"));
         assertTrue(overview.contains("Disk /"));
@@ -198,39 +206,37 @@ class UiSnapshotTest {
                 snapshot.memory(), null, twoDisks, List.of(), Map.of(), host());
         for (TerminalSize size : SIZES) {
             writeSnapshot("two-filesystems", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, twoSnapshot,
-                            history(42, 900), history(68, 900), swap, history(2, 900),
-                            history(1, 900), history(12, 900), history(3.5, 900),
-                            new EventLogBuffer(), null, 0, false,
-                            TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, false,
-                            List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false,
-                            false, "", -1));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize,
+                            TelemetryView.builder(twoSnapshot)
+                                    .cpuHistory(history(42, 900)).memoryHistory(history(68, 900))
+                                    .swapHistory(swap).networkRxHistory(history(2, 900))
+                                    .networkTxHistory(history(1, 900)).gpuHistory(history(12, 900))
+                                    .diskIoHistory(history(3.5, 900)).filesystemSeries(filesystems).build(),
+                            DashboardViewState.builder().selectedFilesystem(-1).build()));
             writeSnapshot("many-filesystems", size, (graphics, terminalSize) ->
-                    DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
-                            history(42, 900), history(68, 900), swap, history(2, 900),
-                            history(1, 900), history(12, 900), history(3.5, 900),
-                            new EventLogBuffer(), null, 6, false,
-                            TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1, false, false,
-                            List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false,
-                            false, "", -1));
+                    DashboardOverviewRenderer.draw(graphics, terminalSize,
+                            TelemetryView.builder(snapshot)
+                                    .cpuHistory(history(42, 900)).memoryHistory(history(68, 900))
+                                    .swapHistory(swap).networkRxHistory(history(2, 900))
+                                    .networkTxHistory(history(1, 900)).gpuHistory(history(12, 900))
+                                    .diskIoHistory(history(3.5, 900)).filesystemSeries(filesystems).build(),
+                            DashboardViewState.builder().selectedCard(6).selectedFilesystem(-1).build()));
         }
         TerminalSize wide = new TerminalSize(120, 35);
+        TelemetryView richFsView = TelemetryView.builder(snapshot)
+                .cpuHistory(history(42, 900)).memoryHistory(history(68, 900))
+                .swapHistory(swap).networkRxHistory(history(2, 900))
+                .networkTxHistory(history(1, 900)).gpuHistory(history(12, 900))
+                .diskIoHistory(history(3.5, 900)).filesystemSeries(filesystems).build();
         writeSnapshot("other-disks-detail", wide, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
-                        history(42, 900), history(68, 900), swap, history(2, 900),
-                        history(1, 900), history(12, 900), history(3.5, 900),
-                        new EventLogBuffer(), null, 6, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
-                        List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false,
-                        false, "", 0));
+                DashboardOverviewRenderer.draw(graphics, terminalSize, richFsView,
+                        DashboardViewState.builder()
+                                .selectedCard(6).details(true).cursor(898).explainer(true).build()));
         writeSnapshot("network-detail", wide, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.draw(graphics, terminalSize, snapshot,
-                        history(42, 900), history(68, 900), swap, history(2, 900),
-                        history(1, 900), history(12, 900), history(3.5, 900),
-                        new EventLogBuffer(), null, 2, true,
-                        TimeSeriesBuffer.Range.FIFTEEN_MINUTES, 898, false, true,
-                        List.<TimeSeriesBuffer>of(), 0, new int[0], filesystems, false,
-                        false, "", -1));
+                DashboardOverviewRenderer.draw(graphics, terminalSize, richFsView,
+                        DashboardViewState.builder()
+                                .selectedCard(2).details(true).cursor(898).explainer(true)
+                                .selectedFilesystem(-1).build()));
 
         String two = Files.readString(Path.of("target", "ui-snapshots", "two-filesystems-120x35.txt"));
         assertTrue(two.contains("/ · ▲ 1.2 MB/s") && two.contains("/home · ▲ 2.4 MB/s"));
@@ -251,9 +257,12 @@ class UiSnapshotTest {
     void keepsSingleDiskTotalCardWhenNoFilesystemsExist() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
         writeSnapshot("disk-total-fallback", size, (graphics, terminalSize) ->
-                DashboardOverviewRenderer.testDraw(graphics, terminalSize, snapshot(),
-                        history(42, 900), history(68, 900), history(54, 900), history(12, 900),
-                        history(3.5, 900), new EventLogBuffer(), null, 0, false));
+                DashboardOverviewRenderer.draw(graphics, terminalSize,
+                        TelemetryView.builder(snapshot())
+                                .cpuHistory(history(42, 900)).memoryHistory(history(68, 900))
+                                .networkRxHistory(history(54, 900)).gpuHistory(history(12, 900))
+                                .diskIoHistory(history(3.5, 900)).build(),
+                        DashboardViewState.initial()));
         String text = Files.readString(
                 Path.of("target", "ui-snapshots", "disk-total-fallback-120x35.txt"));
         assertTrue(text.contains("Disk I/O"));

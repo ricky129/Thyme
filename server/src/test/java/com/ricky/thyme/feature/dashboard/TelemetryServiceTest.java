@@ -34,32 +34,33 @@ class TelemetryServiceTest {
         AtomicInteger serviceCalls = new AtomicInteger();
 
         try (TelemetryService service = new TelemetryService(
-                () -> {
-                    cpuCalls.incrementAndGet();
-                    return sampleCpu(35.0);
-                },
-                () -> {
-                    memoryCalls.incrementAndGet();
-                    return new RMemorySnapshot(1000L, 400L, 0L, 0L);
-                },
-                null,
-                () -> {
-                    gpuCalls.incrementAndGet();
-                    return List.of(sampleGpu(50.0));
-                },
-                () -> {
-                    diskCalls.incrementAndGet();
-                    return new RDiskSnapshot(List.of(), List.of());
-                },
-                new ServiceProvider((command, timeout) -> {
-                    serviceCalls.incrementAndGet();
-                    return new ICommandRunner.Result(0, "[]", "");
-                }),
-                null,
-                () -> {
-                    networkCalls.incrementAndGet();
-                    return new RNetworkSnapshot(100.0, 200.0, List.of());
-                },
+                new TelemetryService.Providers(
+                        () -> {
+                            cpuCalls.incrementAndGet();
+                            return sampleCpu(35.0);
+                        },
+                        () -> {
+                            memoryCalls.incrementAndGet();
+                            return new RMemorySnapshot(1000L, 400L, 0L, 0L);
+                        },
+                        () -> {
+                            gpuCalls.incrementAndGet();
+                            return List.of(sampleGpu(50.0));
+                        },
+                        null,
+                        () -> {
+                            diskCalls.incrementAndGet();
+                            return new RDiskSnapshot(List.of(), List.of());
+                        },
+                        new ServiceProvider((command, timeout) -> {
+                            serviceCalls.incrementAndGet();
+                            return new ICommandRunner.Result(0, "[]", "");
+                        }),
+                        null,
+                        () -> {
+                            networkCalls.incrementAndGet();
+                            return new RNetworkSnapshot(100.0, 200.0, List.of());
+                        }),
                 active::get,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS)) {
 
@@ -91,17 +92,18 @@ class TelemetryServiceTest {
                 ""));
 
         try (TelemetryService service = new TelemetryService(
-                null,
-                null,
-                null,
-                null,
-                null,
-                new ServiceProvider((command, timeout) -> {
-                    serviceCalls.incrementAndGet();
-                    return nextResult.get();
-                }),
-                null,
-                null,
+                new TelemetryService.Providers(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        new ServiceProvider((command, timeout) -> {
+                            serviceCalls.incrementAndGet();
+                            return nextResult.get();
+                        }),
+                        null,
+                        null),
                 active::get,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS)) {
 
@@ -143,20 +145,21 @@ class TelemetryServiceTest {
         AtomicInteger serviceCalls = new AtomicInteger();
 
         try (TelemetryService service = new TelemetryService(
-                null,
-                null,
-                null,
-                () -> {
-                    gpuCalls.incrementAndGet();
-                    return List.of(sampleGpu(42.0));
-                },
-                null,
-                new ServiceProvider((command, timeout) -> {
-                    serviceCalls.incrementAndGet();
-                    return new ICommandRunner.Result(0, "[]", "");
-                }),
-                null,
-                null,
+                new TelemetryService.Providers(
+                        null,
+                        null,
+                        () -> {
+                            gpuCalls.incrementAndGet();
+                            return List.of(sampleGpu(42.0));
+                        },
+                        null,
+                        null,
+                        new ServiceProvider((command, timeout) -> {
+                            serviceCalls.incrementAndGet();
+                            return new ICommandRunner.Result(0, "[]", "");
+                        }),
+                        null,
+                        null),
                 active::get,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS)) {
 
@@ -185,20 +188,21 @@ class TelemetryServiceTest {
         AtomicInteger serviceCalls = new AtomicInteger();
 
         try (TelemetryService service = new TelemetryService(
-                null,
-                null,
-                null,
-                () -> {
-                    gpuCalls.incrementAndGet();
-                    return List.of(sampleGpu(77.0));
-                },
-                null,
-                new ServiceProvider((command, timeout) -> {
-                    serviceCalls.incrementAndGet();
-                    return new ICommandRunner.Result(0, "[]", "");
-                }),
-                null,
-                null,
+                new TelemetryService.Providers(
+                        null,
+                        null,
+                        () -> {
+                            gpuCalls.incrementAndGet();
+                            return List.of(sampleGpu(77.0));
+                        },
+                        null,
+                        null,
+                        new ServiceProvider((command, timeout) -> {
+                            serviceCalls.incrementAndGet();
+                            return new ICommandRunner.Result(0, "[]", "");
+                        }),
+                        null,
+                        null),
                 active::get,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS)) {
 
@@ -222,7 +226,7 @@ class TelemetryServiceTest {
     @Test
     void sharedDashboardPageKeepsTelemetryRunningOnHideUntilClose() {
         try (TelemetryService sharedTelemetry = new TelemetryService(
-                null, null, null, null, null, null, null, null, () -> false,
+                TelemetryService.Providers.empty(), () -> false,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS)) {
             DashboardPage sharedPage = new DashboardPage(sharedTelemetry, true);
             sharedPage.onShow(Runnable::run);
@@ -236,7 +240,7 @@ class TelemetryServiceTest {
         }
 
         try (TelemetryService privateTelemetry = new TelemetryService(
-                null, null, null, null, null, null, null, null, () -> false,
+                TelemetryService.Providers.empty(), () -> false,
                 TelemetryService.DEFAULT_IDLE_SERVICES_SECONDS)) {
             DashboardPage privatePage = new DashboardPage(privateTelemetry, false);
             privatePage.onShow(Runnable::run);

@@ -45,9 +45,43 @@ public final class TelemetryService implements AutoCloseable {
     public static final int DEFAULT_IDLE_SERVICES_SECONDS = 60;
     private static final int HEAVY_CADENCE_SECONDS = 5;
 
+    public record Providers(
+            Supplier<RCpuSnapshot> cpu,
+            Supplier<RMemorySnapshot> memory,
+            Supplier<List<RGpuSnapshot>> gpu,
+            AutoCloseable gpuResource,
+            IDiskProvider disk,
+            ServiceProvider services,
+            IHostProvider host,
+            INetworkProvider network) {
+
+        public static Providers of(
+                OshiCpuProvider cpuProvider,
+                OshiMemoryProvider memoryProvider,
+                OshiGpuProvider gpuProvider,
+                IDiskProvider diskProvider,
+                ServiceProvider serviceProvider,
+                IHostProvider hostProvider,
+                INetworkProvider networkProvider) {
+            return new Providers(
+                    cpuProvider == null ? null : cpuProvider::read,
+                    memoryProvider == null ? null : memoryProvider::read,
+                    gpuProvider == null ? null : gpuProvider::read,
+                    gpuProvider,
+                    diskProvider,
+                    serviceProvider,
+                    hostProvider,
+                    networkProvider);
+        }
+
+        public static Providers empty() {
+            return new Providers(null, null, null, null, null, null, null, null);
+        }
+    }
+
     private final Supplier<RCpuSnapshot> cpuReader;
     private final Supplier<RMemorySnapshot> memoryReader;
-    private final OshiGpuProvider gpuProvider;
+    private final AutoCloseable gpuResource;
     private final Supplier<List<RGpuSnapshot>> gpuReader;
     private final IDiskProvider diskProvider;
     private final ServiceProvider serviceProvider;
@@ -83,80 +117,33 @@ public final class TelemetryService implements AutoCloseable {
     private final AtomicBoolean running = new AtomicBoolean();
     private final AtomicInteger idleServiceTickCounter = new AtomicInteger();
 
-    public TelemetryService(
-            OshiCpuProvider cpuProvider,
-            OshiMemoryProvider memoryProvider,
-            OshiGpuProvider gpuProvider,
-            IDiskProvider diskProvider,
-            ServiceProvider serviceProvider,
-            IHostProvider hostProvider,
-            INetworkProvider networkProvider,
-            IViewerPresence viewerPresence) {
-        this(cpuProvider, memoryProvider, gpuProvider, diskProvider, serviceProvider,
-                hostProvider, networkProvider, viewerPresence, DEFAULT_IDLE_SERVICES_SECONDS);
+    public TelemetryService(Providers providers, IViewerPresence viewerPresence) {
+        this(providers, viewerPresence, DEFAULT_IDLE_SERVICES_SECONDS);
     }
 
     public TelemetryService(
-            OshiCpuProvider cpuProvider,
-            OshiMemoryProvider memoryProvider,
-            OshiGpuProvider gpuProvider,
-            IDiskProvider diskProvider,
-            ServiceProvider serviceProvider,
-            IHostProvider hostProvider,
-            INetworkProvider networkProvider,
-            IViewerPresence viewerPresence,
-            int idleServicesSeconds) {
-        this(
-                cpuProvider == null ? null : cpuProvider::read,
-                memoryProvider == null ? null : memoryProvider::read,
-                gpuProvider,
-                gpuProvider == null ? null : gpuProvider::read,
-                diskProvider,
-                serviceProvider,
-                hostProvider,
-                networkProvider,
-                viewerPresence,
-                idleServicesSeconds);
-    }
-
-    TelemetryService(
-            Supplier<RCpuSnapshot> cpuReader,
-            Supplier<RMemorySnapshot> memoryReader,
-            OshiGpuProvider gpuProvider,
-            Supplier<List<RGpuSnapshot>> gpuReader,
-            IDiskProvider diskProvider,
-            ServiceProvider serviceProvider,
-            IHostProvider hostProvider,
-            INetworkProvider networkProvider,
+            Providers providers,
             IViewerPresence viewerPresence,
             int idleServicesSeconds) {
         if (idleServicesSeconds < HEAVY_CADENCE_SECONDS) {
             throw new IllegalArgumentException(
                     "idleServicesSeconds must be at least " + HEAVY_CADENCE_SECONDS);
         }
-        this.cpuReader = cpuReader;
-        this.memoryReader = memoryReader;
-        this.gpuProvider = gpuProvider;
-        this.gpuReader = gpuReader;
-        this.diskProvider = diskProvider;
-        this.serviceProvider = serviceProvider;
-        this.hostProvider = hostProvider;
-        this.networkProvider = networkProvider;
+        Providers resolved = providers == null ? Providers.empty() : providers;
+        this.cpuReader = resolved.cpu();
+        this.memoryReader = resolved.memory();
+        this.gpuResource = resolved.gpuResource();
+        this.gpuReader = resolved.gpu();
+        this.diskProvider = resolved.disk();
+        this.serviceProvider = resolved.services();
+        this.hostProvider = resolved.host();
+        this.networkProvider = resolved.network();
         this.viewerPresence = viewerPresence == null ? IViewerPresence.ALWAYS_ACTIVE : viewerPresence;
         this.idleServicesTicks = Math.max(1, idleServicesSeconds / HEAVY_CADENCE_SECONDS);
 
-        scheduler.register(new TimeSeriesBuffer(), Duration.ofSeconds(1), () -> {
-            sampleLight();
-            return Double.NaN;
-        });
-        scheduler.register(new TimeSeriesBuffer(), Duration.ofSeconds(1), () -> {
-            sampleGpuIfActive();
-            return Double.NaN;
-        });
-        scheduler.register(new TimeSeriesBuffer(), Duration.ofSeconds(HEAVY_CADENCE_SECONDS), () -> {
-            sampleServicesAdaptive();
-            return Double.NaN;
-        });
+        scheduler.register(Duration.ofSeconds(1), this::sampleLight);
+        scheduler.register(Duration.ofSeconds(1), this::sampleGpuIfActive);
+        scheduler.register(Duration.ofSeconds(HEAVY_CADENCE_SECONDS), this::sampleServicesAdaptive);
     }
 
     public void start() {
@@ -222,8 +209,12 @@ public final class TelemetryService implements AutoCloseable {
     public void close() {
         running.set(false);
         scheduler.close();
-        if (gpuProvider != null) {
-            gpuProvider.close();
+        if (gpuResource != null) {
+            try {
+                gpuResource.close();
+            } catch (Exception ignored) {
+                // Best-effort cleanup on shutdown.
+            }
         }
     }
 
@@ -469,6 +460,22 @@ public final class TelemetryService implements AutoCloseable {
 
     public RDashboardSnapshot snapshot() {
         return snapshot.get();
+    }
+
+    public TelemetryView view() {
+        return new TelemetryView(
+                snapshot.get(),
+                cpuHistory,
+                memoryHistory,
+                swapHistory,
+                networkRxHistory,
+                networkTxHistory,
+                gpuSeries(),
+                diskIoHistory,
+                coreHistories.get(),
+                filesystemSeries(),
+                eventLog,
+                pageError.get());
     }
 
     TimeSeriesBuffer cpuHistory() {
