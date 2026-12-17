@@ -3,7 +3,6 @@ package com.ricky.thyme;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,7 +17,7 @@ class MainTest {
         int result = Main.run(
                 new String[0],
                 (target, port, key, remoteDir) -> 0,
-                Optional.empty());
+                null);
 
         assertEquals(1, result);
     }
@@ -33,7 +32,7 @@ class MainTest {
                     connectedHost.set(target);
                     return 255;
                 },
-                Optional.empty());
+                null);
 
         assertEquals(255, result);
         assertEquals("myserver@myserver.tail33f299.ts.net", connectedHost.get());
@@ -46,7 +45,7 @@ class MainTest {
                 (target, port, key, remoteDir) -> {
                     throw new AssertionError("invalid hosts must not start SSH");
                 },
-                Optional.empty());
+                null);
 
         assertEquals(2, result);
     }
@@ -58,7 +57,7 @@ class MainTest {
                 (target, port, key, remoteDir) -> {
                     throw new AssertionError("target without username must not start SSH");
                 },
-                Optional.empty());
+                null);
 
         assertEquals(2, result);
     }
@@ -89,7 +88,7 @@ class MainTest {
                     directorySeen.set(remoteDir);
                     return 0;
                 },
-                Optional.of(config));
+                config);
 
         assertEquals(0, result);
         assertEquals("myserver@100.73.45.88", targetSeen.get());

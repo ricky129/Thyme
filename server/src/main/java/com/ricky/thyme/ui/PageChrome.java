@@ -10,7 +10,7 @@ import com.ricky.thyme.ui.widgets.Dock;
  */
 public final class PageChrome {
 
-    public static final String[] DOCK_LABELS = {"Home", "Containers"};
+    private static final String[] DOCK_LABELS = {"Home", "Containers"};
 
     private PageChrome() {
     }

@@ -4,17 +4,18 @@ x-thyme-common: &thyme-common
   init: true
   pid: host
   network_mode: host
-  user: "10001:10001"
+  user: "65534:65534"
   group_add:
     - "${DOCKER_GID:-999}"
   read_only: true
   tmpfs:
     - /tmp:rw,nosuid,nodev,noexec,size=16m
-    - /run/thyme-jna:rw,nosuid,nodev,exec,size=16m,uid=10001,gid=10001,mode=0700
+    - /run/thyme-jna:rw,nosuid,nodev,exec,size=16m,uid=65534,gid=65534,mode=0700
   cap_drop:
     - ALL
   security_opt:
     - no-new-privileges:true
+    - apparmor:unconfined
 
 services:
   thyme:
@@ -50,6 +51,9 @@ services:
       - type: bind
         source: /run/dbus/system_bus_socket
         target: /run/dbus/system_bus_socket
+      - type: bind
+        source: /run/systemd/system
+        target: /run/systemd/system
         read_only: true
       - type: volume
         source: thyme-icon-cache
@@ -90,6 +94,9 @@ services:
       - type: bind
         source: /run/dbus/system_bus_socket
         target: /run/dbus/system_bus_socket
+      - type: bind
+        source: /run/systemd/system
+        target: /run/systemd/system
         read_only: true
       - type: volume
         source: thyme-icon-cache

@@ -3,6 +3,7 @@ package com.ricky.thyme.feature.telemetry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /** Bounded event history; the oldest event is overwritten at capacity. */
 public final class EventLogBuffer {
@@ -12,7 +13,9 @@ public final class EventLogBuffer {
 
     public record Event(Instant time, Severity severity, String message) {
         public Event {
-            if (time == null || severity == null || message == null) throw new NullPointerException();
+            Objects.requireNonNull(time, "time");
+            Objects.requireNonNull(severity, "severity");
+            Objects.requireNonNull(message, "message");
         }
     }
 

@@ -61,16 +61,14 @@ RUN mkdir -p /opt/thyme/bin \
         chmod 0644 /opt/thyme/ttyd-base.html; \
     '
 
-RUN groupadd --system --gid 10001 thyme \
-    && useradd --system --uid 10001 --gid thyme --no-create-home --shell /usr/sbin/nologin thyme \
-    && install -d --owner=10001 --group=10001 --mode=0700 /run/thyme-jna \
-    && install -d --owner=10001 --group=10001 --mode=0755 /cache/thyme
+RUN install -d --owner=65534 --group=65534 --mode=0700 /run/thyme-jna \
+    && install -d --owner=65534 --group=65534 --mode=0755 /cache/thyme
 
 COPY --chmod=0755 deploy/docker/thyme-server /opt/thyme/bin/thyme-server
 COPY --chmod=0755 deploy/docker/entrypoint-web.sh /opt/thyme/entrypoint-web.sh
 COPY --chmod=0644 deploy/docker/patch-index.awk /opt/thyme/patch-index.awk
 
-COPY --from=jlink --chown=10001:10001 /opt/thyme/runtime /opt/thyme/runtime
+COPY --from=jlink --chown=65534:65534 /opt/thyme/runtime /opt/thyme/runtime
 
 ENV LC_ALL=C.UTF-8 \
     COLORTERM=truecolor \
@@ -79,5 +77,7 @@ ENV LC_ALL=C.UTF-8 \
     THYME_ICON_CACHE=/cache/thyme/container-icons.json
 
 WORKDIR /opt/thyme
-USER 10001:10001
+USER 65534:65534
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD sh -ec 'if [ -n "${WEB_PORT:-}" ]; then host="${WEB_BIND:-127.0.0.1}"; [ "$host" = "0.0.0.0" ] && host="127.0.0.1"; curl -fsS "http://${host}:${WEB_PORT}/" >/dev/null; else test -x /opt/thyme/bin/thyme-server && test -x /opt/thyme/runtime/bin/java; fi'
 ENTRYPOINT ["/opt/thyme/bin/thyme-server"]

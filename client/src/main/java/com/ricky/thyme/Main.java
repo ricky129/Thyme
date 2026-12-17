@@ -6,23 +6,22 @@ import com.ricky.thyme.remote.ThymeConfig;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.Optional;
 
 public final class Main {
     private Main() {
     }
 
     public static void main(String[] args) {
-        int exitCode = run(args, new SshSessionLauncher(), ThymeConfig.findConfigFile());
+        int exitCode = run(args, new SshSessionLauncher(), ThymeConfig.findConfigFile().orElse(null));
         if (exitCode != 0)
             System.exit(exitCode);
     }
 
-    static int run(String[] args, SshSessionLauncher ssh, Optional<Path> configPath) {
+    static int run(String[] args, SshSessionLauncher ssh, Path configPath) {
         return run(args, ssh::launch, configPath);
     }
 
-    static int run(String[] args, TRemoteLauncher ssh, Optional<Path> configPath) {
+    static int run(String[] args, TRemoteLauncher ssh, Path configPath) {
         if (args.length > 1 || (args.length == 1 && !SshTarget.isValid(args[0]))) {
             System.err.println("Usage: thyme <user>@<host>");
             System.err.println("Example: thyme myserver@100.73.45.88");
@@ -32,8 +31,8 @@ public final class Main {
         }
 
         try {
-            ThymeConfig config = configPath.isPresent()
-                    ? ThymeConfig.load(configPath.get())
+            ThymeConfig config = configPath != null
+                    ? ThymeConfig.load(configPath)
                     : ThymeConfig.empty();
             String target = args.length == 1 ? args[0] : config.sshTarget();
             if (target == null || target.isBlank()) {

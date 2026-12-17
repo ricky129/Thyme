@@ -23,11 +23,10 @@ final class LinuxDrmSysfs {
         if (!isLinux() || !Files.isDirectory(DRM_ROOT))
             return null;
 
-        String targetVendor = vendorHex.toLowerCase(Locale.ROOT);
         try (Stream<Path> entries = Files.list(DRM_ROOT)) {
             return entries
                     .filter(path -> CARD_PATTERN.matcher(path.getFileName().toString()).matches())
-                    .filter(path -> targetVendor.equals(readTrimmed(path.resolve("device/vendor")).toLowerCase(Locale.ROOT)))
+                    .filter(path -> vendorHex.equalsIgnoreCase(readTrimmed(path.resolve("device/vendor"))))
                     .map(Path::toString)
                     .findFirst()
                     .orElse(null);
