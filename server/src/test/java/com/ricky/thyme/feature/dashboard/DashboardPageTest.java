@@ -586,6 +586,28 @@ class DashboardPageTest {
         assertFalse(emptyPage.testEventsOpen());
     }
 
+    @Test
+    void clickingHideButtonInsideEventsSidebarHidesSidebarWithoutOpeningOverlay() throws IOException {
+        DashboardPage page = DashboardPage.testCreate(null, null, null, null, null, null);
+        page.testEventLog().add(new EventLogBuffer.Event(java.time.Instant.now(), EventLogBuffer.Severity.CRITICAL,
+                "Service nginx.service entered failed state"));
+        TerminalSize wide = new TerminalSize(120, 35);
+        DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(term)) {
+            screen.startScreen();
+            page.render(screen.newTextGraphics(), wide);
+        }
+
+        assertFalse(page.testEventsSidebarHidden());
+        DashboardOverviewRenderer.EventsRect rect = DashboardOverviewRenderer.computeEventsRect(wide, true);
+        int btnX = rect.x() + rect.width() - 5;
+        int btnY = rect.y();
+        page.handleKey(new MouseAction(MouseActionType.CLICK_DOWN, 1, new TerminalPosition(btnX, btnY)));
+
+        assertTrue(page.testEventsSidebarHidden());
+        assertFalse(page.testEventsOpen());
+    }
+
     private static RDiskSnapshot diskWithFilesystems() {
         return new RDiskSnapshot(List.of(), List.of(
                 filesystem("/"), filesystem("/home"), filesystem("/media/usb")));

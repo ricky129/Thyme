@@ -24,10 +24,7 @@ public final class FileViewerPresence implements IViewerPresence {
                 return true;
             }
             int count = Integer.parseInt(raw);
-            if (count < 0) {
-                return true;
-            }
-            return count > 0;
+            return count != 0;
         } catch (IOException | NumberFormatException ignored) {
             // Safe fallback: treat missing, unreadable, or malformed state as active.
             return true;

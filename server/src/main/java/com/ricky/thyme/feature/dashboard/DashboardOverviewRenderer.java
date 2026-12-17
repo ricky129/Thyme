@@ -131,6 +131,8 @@ public final class DashboardOverviewRenderer {
         return Math.max(22, Math.min(26, terminalWidth / 5));
     }
 
+    private static final String EVENTS_HIDE_LABEL = "[x]";
+
     static boolean hitTestEvents(TerminalSize size, int col, int row) {
         return hitTestEvents(size, col, row, true);
     }
@@ -138,6 +140,18 @@ public final class DashboardOverviewRenderer {
     static boolean hitTestEvents(TerminalSize size, int col, int row, boolean showEvents) {
         EventsRect rect = computeEventsRect(size, showEvents);
         return rect != null && rect.contains(col, row);
+    }
+
+    static boolean hitTestEventsHide(TerminalSize size, int col, int row, boolean showEvents) {
+        EventsRect rect = computeEventsRect(size, showEvents);
+        if (rect == null || rect.width() < EVENTS_HIDE_LABEL.length() + 6)
+            return false;
+        int btnX = rect.x() + rect.width() - 5;
+        int btnY = rect.y();
+        if (Shell.isTouchMode())
+            return col >= btnX - 1 && col <= btnX + EVENTS_HIDE_LABEL.length()
+                    && row >= btnY - 1 && row <= btnY + 1;
+        return row == btnY && col >= btnX && col < btnX + EVENTS_HIDE_LABEL.length();
     }
 
     static List<TileRect> testComputeTiles(TerminalSize size) {
@@ -954,15 +968,6 @@ public final class DashboardOverviewRenderer {
         return utilizationPercent == null ? "n/a" : String.format("%.0f%%", utilizationPercent);
     }
 
-    /**
-     * Scales a chart to the data it can actually display: the most recent samples that fit in the plot, never below {@code floor} and optionally capped by {@code ceiling}.
-     */
-    private static double adaptiveMaximum(double[] samples, int chartWidth, String unit,
-            double floor, double ceiling) {
-        return adaptiveMaximumOver(samples,
-                LineChart.sampleCapacity(chartWidth, unit, Theme.BRAILLE), floor, ceiling);
-    }
-
     static final double[] NETWORK_SCALES = {
         10, 20, 40, 100, 200, 400, 1_000, 2_000, 4_000, 10_000, 20_000, 40_000, 100_000
     };
@@ -1391,7 +1396,7 @@ public final class DashboardOverviewRenderer {
     private static double axisMaximum(int card, double[] samples, int chartWidth) {
         return switch (card) {
             case 0, 1, 3 ->
-                adaptiveMaximum(samples, chartWidth, "%", 10, 100);
+                100.0;
             case 2 ->
                 presetScaleOver(samples, null,
                         LineChart.sampleCapacity(chartWidth, "Mbps", Theme.BRAILLE), NETWORK_SCALES);
@@ -1883,10 +1888,13 @@ public final class DashboardOverviewRenderer {
         List<EventLogBuffer.Event> items = EventsOverlayRenderer.filteredNewestFirst(eventLog, eventFilter);
         boolean filtered = eventFilter != null && !eventFilter.isBlank();
         String prefix = focused ? "▸ " : "";
-        String title = filtered
-                ? prefix + "Failed events " + items.size() + "/" + eventLog.size() + "›"
-                : prefix + "Failed events · " + eventLog.size() + "›";
+        String title = prefix + "Failed events";
         Panel.draw(graphics, x, y, width, height, title, focused ? Theme.accent() : Theme.hairline());
+        if (width >= EVENTS_HIDE_LABEL.length() + 6) {
+            String hidePill = " " + EVENTS_HIDE_LABEL + " ";
+            Theme.put(graphics, x + width - 6, y, hidePill.length(), hidePill,
+                    focused ? Theme.accent() : Theme.inkMuted());
+        }
         int ix = Panel.interiorX(x);
         int iy = Panel.interiorY(y);
         int iw = Panel.interiorW(width);

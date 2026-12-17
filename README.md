@@ -11,6 +11,7 @@ Thyme is a terminal dashboard for monitoring a Linux host over SSH. It has two p
 
 - **Client computer:** Java 25 or later and an OpenSSH client.
 - **Deploy/build computer:** Linux x86_64 and a full JDK 25 or later, with `jlink` and the JDK `jmods` directory.
+- **Monitored host:** Docker Engine and Docker Compose v2 (`docker compose`).
 
 ## Install and deploy
 
@@ -38,7 +39,7 @@ Thyme is a terminal dashboard for monitoring a Linux host over SSH. It has two p
    ./deploy.sh
    ```
 
-   The script builds the client and server runtime, copies the runtime to the remote host, and installs the client locally in `~/.local/bin/thyme` and `~/.local/lib/thyme/`. It may ask SSH to authenticate. Ensure `~/.local/bin` is on your local `PATH`.
+   The script builds the client and server runtime, copies the runtime and Docker Compose setup to the remote host, starts the `thyme` container (and optionally the read-only `thyme-web` container; `--web` / `--no-web` flags are supported, and answering no stops/removes `thyme-web`), and installs the client locally in `~/.local/bin/thyme` and `~/.local/lib/thyme/`. SSH sessions remain writable. It may ask SSH to authenticate. Ensure `~/.local/bin` is on your local `PATH`.
 
 4. Start Thyme:
 

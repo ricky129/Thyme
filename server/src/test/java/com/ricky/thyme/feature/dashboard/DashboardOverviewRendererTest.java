@@ -155,7 +155,7 @@ class DashboardOverviewRendererTest {
     }
 
     @Test
-    void keepsZeroToHundredScaleOnOverviewTilesWhileDetailZoomsAdaptively() throws IOException {
+    void keepsZeroToHundredScaleOnBothOverviewTilesAndDetail() throws IOException {
         TerminalSize size = new TerminalSize(120, 35);
         RCpuSnapshot lowCpu = new RCpuSnapshot("test cpu", "x86_64", 1, 5.0, 54.0,
                 List.of(new RCpuSnapshot.Core(0, 5.0, 2_000_000_000L)));
@@ -181,7 +181,9 @@ class DashboardOverviewRendererTest {
                     lowHistory, lowHistory, new EventLogBuffer(), null, 0, true);
             screen.refresh();
             String detailText = terminalText(detailTerminal);
-            assertTrue(detailText.contains("10%"));
+            assertTrue(detailText.contains("100%"));
+            assertTrue(detailText.contains("50%"));
+            assertFalse(detailText.contains("10%"));
         }
     }
 
@@ -1096,5 +1098,37 @@ class DashboardOverviewRendererTest {
                 EventsOverlayRenderer.hitTestControl(size, true, fxWithFilter + 2, row));
         assertEquals(EventsOverlayRenderer.ControlHit.CLEAR,
                 EventsOverlayRenderer.hitTestControl(size, true, fxWithFilter + 10, row));
+    }
+
+    @Test
+    void eventsSidebarRendersHideButtonAndSupportsHitTesting() throws IOException {
+        TerminalSize wide = new TerminalSize(120, 35);
+        EventLogBuffer events = new EventLogBuffer();
+        events.add(new EventLogBuffer.Event(Instant.now(), EventLogBuffer.Severity.CRITICAL,
+                "Service nginx.service entered failed state"));
+
+        DefaultVirtualTerminal term = new DefaultVirtualTerminal(wide);
+        try (Screen screen = new TerminalScreen(term)) {
+            screen.startScreen();
+            DashboardOverviewRenderer.draw(screen.newTextGraphics(), wide, snapshot(),
+                    history(42), history(68), new TimeSeriesBuffer(),
+                    new TimeSeriesBuffer(), new TimeSeriesBuffer(),
+                    RGpuSeries.empty(), new TimeSeriesBuffer(),
+                    events, null, 0, false, TimeSeriesBuffer.Range.FIFTEEN_MINUTES, -1,
+                    false, false, List.of(), 0, new int[0], List.of(),
+                    DashboardOverviewRenderer.FilesystemIoMode.BOTH, false, "", -1,
+                    false, false, 0, false);
+            screen.refresh();
+            String text = terminalText(term);
+            assertTrue(text.contains("[x]"));
+            assertFalse(text.contains("Failed events ·"));
+        }
+
+        DashboardOverviewRenderer.EventsRect rect = DashboardOverviewRenderer.computeEventsRect(wide, true);
+        int btnX = rect.x() + rect.width() - 5;
+        int btnY = rect.y();
+        assertTrue(DashboardOverviewRenderer.hitTestEventsHide(wide, btnX, btnY, true));
+        assertFalse(DashboardOverviewRenderer.hitTestEventsHide(wide, rect.x() + 1, rect.y() + 2, true));
+        assertFalse(DashboardOverviewRenderer.hitTestEventsHide(wide, btnX, btnY, false));
     }
 }

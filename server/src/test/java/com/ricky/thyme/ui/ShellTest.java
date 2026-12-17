@@ -79,8 +79,8 @@ class ShellTest {
                 // no-op for test
             }
             @Override
-            public java.util.List<String> helpLines() {
-                return java.util.List.of("  t Test action");
+            public List<String> helpLines() {
+                return List.of("  t Test action");
             }
         };
 
@@ -120,7 +120,7 @@ class ShellTest {
     void clickingDockEntrySwitchesActivePage() {
         Page home = dummyPage("Home");
         Page containers = dummyPage("Containers");
-        PageRegistry registry = new PageRegistry(java.util.List.of(
+        PageRegistry registry = new PageRegistry(List.of(
                 new PageRegistry.Entry("overview", home),
                 new PageRegistry.Entry("containers", containers)));
         Shell shell = new Shell(registry);

@@ -12,11 +12,10 @@ deploy.remote_dir=~/docker/thyme
 # Alternatively, omit deploy.host and set a URL here:
 # server.tailscale=http://your-server.example:7000
 
-# Web TUI (deploy-web.sh)
+# Web TUI (thyme-web Docker container; optional in deploy.sh, always read-only)
 # web.bind defaults to 0.0.0.0 (reachable from LAN and Tailscale); set 127.0.0.1 for local-only.
 # web.bind=0.0.0.0
 # web.port=7681
-# web.writable=false
 # web.theme=warm (warm | thyme | quiet)
 # web.theme_bg=#141416
 

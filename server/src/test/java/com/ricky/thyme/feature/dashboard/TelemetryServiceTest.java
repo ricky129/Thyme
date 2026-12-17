@@ -137,7 +137,7 @@ class TelemetryServiceTest {
     }
 
     @Test
-    void gpuAndServicesSampleEveryFiveSecondsWhenActive() {
+    void gpuSamplesEverySecondAndServicesSampleEveryFiveSecondsWhenActive() {
         AtomicBoolean active = new AtomicBoolean(true);
         AtomicInteger gpuCalls = new AtomicInteger();
         AtomicInteger serviceCalls = new AtomicInteger();
@@ -163,17 +163,17 @@ class TelemetryServiceTest {
             for (int tick = 1; tick <= 4; tick++) {
                 service.testTickNow();
             }
-            assertEquals(0, gpuCalls.get());
+            assertEquals(4, gpuCalls.get());
             assertEquals(0, serviceCalls.get());
 
             service.testTickNow();
-            assertEquals(1, gpuCalls.get());
+            assertEquals(5, gpuCalls.get());
             assertEquals(1, serviceCalls.get());
 
             for (int tick = 6; tick <= 10; tick++) {
                 service.testTickNow();
             }
-            assertEquals(2, gpuCalls.get());
+            assertEquals(10, gpuCalls.get());
             assertEquals(2, serviceCalls.get());
         }
     }

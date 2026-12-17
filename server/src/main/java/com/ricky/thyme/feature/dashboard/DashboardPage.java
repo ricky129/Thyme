@@ -437,6 +437,11 @@ public final class DashboardPage extends Page {
         }
         if (!details.get()) {
             boolean showEvents = shouldShowEventsSidebar();
+            if (DashboardOverviewRenderer.hitTestEventsHide(size, pos.getColumn(), pos.getRow(), showEvents)) {
+                eventsSidebarHidden.set(true);
+                eventsFocused.set(false);
+                return;
+            }
             if (DashboardOverviewRenderer.hitTestEvents(size, pos.getColumn(), pos.getRow(), showEvents)) {
                 eventsFocused.set(true);
                 eventsOpen.set(true);
@@ -1067,10 +1072,6 @@ public final class DashboardPage extends Page {
             graphics.putString(x, y, clipped, com.googlecode.lanterna.SGR.BOLD);
         else
             graphics.putString(x, y, clipped);
-    }
-
-    private static String message(Exception exception) {
-        return exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
     }
 
     private static String shorten(String value, int maxLength) {

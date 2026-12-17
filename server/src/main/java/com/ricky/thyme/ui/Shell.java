@@ -155,7 +155,7 @@ public final class Shell {
         return ACTIVE_POLL_NANOS;
     }
 
-    private boolean handleKey(KeyStroke key, java.util.concurrent.Executor background) {
+    private boolean handleKey(KeyStroke key, Executor background) {
         if (helpActive.get()) {
             if (key instanceof MouseAction mouse) {
                 if (mouse.isMouseDown() && mouse.getButton() == 1) {
@@ -247,12 +247,12 @@ public final class Shell {
         return labels;
     }
 
-    private void returnToRoot(java.util.concurrent.Executor background, Page previous) {
+    private void returnToRoot(Executor background, Page previous) {
         if (registry.returnToRoot())
             switchToSelected(background, previous);
     }
 
-    private void switchToSelected(java.util.concurrent.Executor background, Page previous) {
+    private void switchToSelected(Executor background, Page previous) {
         previous.onHide();
         Page page = registry.active();
         page.onShow(background);
@@ -301,11 +301,11 @@ public final class Shell {
         return helpActive.get();
     }
 
-    boolean testHandleKey(KeyStroke key, java.util.concurrent.Executor background) {
+    boolean testHandleKey(KeyStroke key, Executor background) {
         return handleKey(key, background);
     }
 
-    boolean testHandleKey(KeyStroke key, java.util.concurrent.Executor background, TerminalSize size) {
+    boolean testHandleKey(KeyStroke key, Executor background, TerminalSize size) {
         lastTerminalSize = size;
         return handleKey(key, background);
     }

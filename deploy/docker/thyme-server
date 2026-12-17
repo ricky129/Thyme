@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+set -eu
+exec /opt/thyme/runtime/bin/java \
+    -Djna.tmpdir=/run/thyme-jna \
+    --enable-native-access=com.sun.jna \
+    --module com.ricky.thyme.server/com.ricky.thyme.server.ServerMain "$@"

@@ -20,9 +20,7 @@ class SshSessionLauncherTest {
                         "ssh",
                         "-t",
                         "myserver@myserver.tail33f299.ts.net",
-                        "LC_ALL=C THYME_HOST_ROOT=/ \"$HOME/docker/thyme/thyme-server-runtime/bin/java\" "
-                                + "--enable-native-access=com.sun.jna "
-                                + "--module com.ricky.thyme.server/com.ricky.thyme.server.ServerMain"),
+                        "docker compose -f \"$HOME/docker/thyme/docker-compose.yml\" exec thyme /opt/thyme/bin/thyme-server"),
                 SshSessionLauncher.commandFor(
                         "myserver@myserver.tail33f299.ts.net", "", "", "~/docker/thyme"));
     }
@@ -38,9 +36,7 @@ class SshSessionLauncherTest {
                         Path.of(System.getProperty("user.home"), ".ssh", "id_ed25519").toString(),
                         "-t",
                         "myserver@myserver.com",
-                        "LC_ALL=C THYME_HOST_ROOT=/ \"/srv/thyme/thyme-server-runtime/bin/java\" "
-                                + "--enable-native-access=com.sun.jna "
-                                + "--module com.ricky.thyme.server/com.ricky.thyme.server.ServerMain"),
+                        "docker compose -f \"/srv/thyme/docker-compose.yml\" exec thyme /opt/thyme/bin/thyme-server"),
                 SshSessionLauncher.commandFor(
                         "myserver@myserver.com", "2222", "~/.ssh/id_ed25519", "/srv/thyme"));
     }

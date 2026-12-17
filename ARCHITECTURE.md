@@ -5,32 +5,31 @@ Thyme is a Linux host-monitoring TUI with two separately built programs. The **c
 ## Runtime flow
 
 ```text
-Client computer                                         Monitored Linux host
-┌──────────────────────────┐       SSH with TTY          ┌─────────────────────────────┐
-│ bin/thyme                │ ─────────────────────────▶ │ thyme-server-runtime/bin/java│
-│   client module          │                            │   --enable-native-access     │
-│   config + SSH launcher  │                            │   ServerMain                 │
-└──────────────────────────┘                            │     └─ Shell                 │
-                                                        │        ├─ DashboardPage      │
-                                                        │        └─ ContainerPage      │
-                                                        │             └─ Providers     │
-                                                        └─────────────────────────────┘
+Client computer                                         Monitored Linux host (Docker)
+┌──────────────────────────┐       SSH with TTY          ┌───────────────────────────────┐
+│ bin/thyme                │ ─────────────────────────▶ │ docker compose exec thyme     │
+│   client module          │                            │   /opt/thyme/bin/thyme-server │
+│   config + SSH launcher  │                            │     └─ Shell                  │
+└──────────────────────────┘                            │        ├─ DashboardPage       │
+                                                        │        └─ ContainerPage       │
+                                                        │             └─ Providers      │
+                                                        └───────────────────────────────┘
 ```
 
 1. `bin/thyme` starts the local Java client module from `~/.local/lib/thyme/thyme-client.jar`.
 2. `com.ricky.thyme.Main` reads the optional target and `ThymeConfig`, validates the destination, and calls `SshSessionLauncher`.
-3. `SshSessionLauncher` invokes `ssh -t`. Its remote command starts the deployed `thyme-server-runtime` image and enables native access for the named JNA module.
-4. `ServerMain` configures OSHI's host paths, constructs the providers and pages, and starts `Shell`.
+3. `SshSessionLauncher` invokes `ssh -t`. Its remote command runs `docker compose -f "<remote_dir>/docker-compose.yml" exec thyme /opt/thyme/bin/thyme-server`, attaching an interactive TTY to the running `thyme` container.
+4. `ServerMain` configures OSHI's host paths (`THYME_HOST_ROOT=/host`, `THYME_DOCKER_SOCKET=/var/run/docker.sock`), constructs the providers and pages, and starts `Shell`.
 5. `Shell` owns the Lanterna screen, input/render loop, background executor, and navigation. The dashboard samples metrics and renders snapshots; the container page uses its provider for Docker data and actions.
 
-These are different programs, artifacts, and JVM processes. Only the server artifact is copied to the monitored host. The server image includes its own Java runtime; the local client is a small Java module and still requires Java 25 or newer locally.
+These are different programs, artifacts, and JVM processes. Only the server runtime and Docker configuration are copied to the monitored host. The server image includes its own Java runtime; the local client is a small Java module and still requires Java 25 or newer locally.
 
-### Web TUI flow (`deploy-web.sh`)
+### Web TUI flow (`deploy.sh --web`)
 
-When deployed with `deploy-web.sh`, the same `thyme-server-runtime` image also runs in the browser via `ttyd` managed by `systemd --user`:
+When the Web TUI option is included during `deploy.sh` (interactive prompt or `--web`), `docker-compose.yml` also starts the `thyme-web` service (`profiles: ["web"]`) from the same `thyme:local` image:
 
-1. `deploy-web.sh` installs a `systemd --user` unit (`thyme-ttyd.service`) on the monitored host (and auto-installs `ttyd` in `~/.local/bin/ttyd` if missing).
-2. `ttyd` listens on `web.bind:web.port` (defaulting `web.bind` to `0.0.0.0` so it is reachable from both LAN and Tailscale, and `web.port` to `7681`) and launches an independent `ServerMain` PTY per browser tab (with `--read-only` unless `web.writable=true`).
+1. `deploy.sh` transfers `Dockerfile`, `docker-compose.yml`, `.dockerignore`, and `deploy/docker/`, writes `.env` (`DOCKER_GID`, `WEB_BIND`, `WEB_PORT`, `WEB_THEME`, `WEB_THEME_BG`), and runs `docker compose --profile web up -d --build --force-recreate`. When `N` / `--no-web` is chosen, `deploy.sh` stops and removes `thyme-web` and starts only `thyme`.
+2. `thyme-web` runs `/opt/thyme/entrypoint-web.sh`, which patches `/opt/thyme/ttyd-base.html` into `/tmp/index.html` using `patch-index.awk`, listens on `web.bind:web.port` (default `0.0.0.0:7681`), and launches an independent `/opt/thyme/bin/thyme-server --read-only` PTY per browser tab (Web TUI is always read-only, while SSH sessions remain writable).
 3. Each browser tab and SSH session has its own independent view, terminal size, and lifecycle (using 0 resources when closed).
 
 ## Build modules and JPMS
@@ -66,7 +65,7 @@ Shell / Page ── schedules ──▶ Provider ── reads ──▶ OSHI, /p
 - External feature commands use `ICommandRunner`, which accepts argument lists and timeouts rather than shell command strings. `ProcessCommandRunner` drains and caps output and terminates timed-out children.
 - UI actions that mutate host state are validated before execution; Docker actions require confirmation in `ContainerPage`.
 
-For example, `TelemetryService` asks the CPU, memory, GPU, disk, network, host, and service providers for data, maintains the rolling buffers and event log, and publishes `RDashboardSnapshot` to `DashboardPage`. Light metrics (CPU, memory, disk, network, host) sample every 1s continuously, `ServiceProvider` samples every 5s with active viewers or every 60s in idle, GPU sampling pauses in idle, and `Shell` triggers an immediate heavy refresh on `idle -> active`. The shell can continue drawing while collection runs.
+For example, `TelemetryService` asks the CPU, memory, GPU, disk, network, host, and service providers for data, maintains the rolling buffers and event log, and publishes `RDashboardSnapshot` to `DashboardPage`. Light metrics (CPU, memory, disk, network, host) sample every 1s continuously, `ServiceProvider` samples every 5s with active viewers or every 60s in idle, GPU samples every 1s with active viewers and pauses in idle, and `Shell` triggers an immediate heavy refresh on `idle -> active`. The shell can continue drawing while collection runs.
 
 ## Source file map
 
@@ -112,13 +111,14 @@ Paths below are relative to the repository root.
 | `pom.xml` | Maven reactor, shared Java release and dependency versions, and convergence rule. |
 | `client/pom.xml` | Client artifact and test configuration. |
 | `server/pom.xml` | Server dependencies, external module descriptors, module staging, and `jlink` image creation. |
-| `deploy.sh` | Checks architecture/JDK prerequisites, builds both artifacts, deploys only the server runtime, and installs the local client launcher and jar. |
-| `deploy-web.sh` | Checks `ttyd`/`systemd --user` prerequisites (auto-installing `ttyd` if missing), builds the runtime, deploys `thyme-server-runtime`, and configures/restarts `thyme-ttyd.service`. |
+| `deploy.sh` | Checks architecture/JDK/Docker prerequisites, prompts whether to include the read-only Web TUI (`--web`/`--no-web`), builds both artifacts, transfers `server/target/modules` and Docker config, starts `thyme` (and `thyme-web` if requested, stopping/removing it otherwise), and installs the local client launcher and jar. |
 | `bin/thyme` | Starts the installed client module using the local Java runtime. |
-| `deploy/systemd/thyme-ttyd.service.template` | `systemd --user` unit template running `ttyd` with per-connection `ServerMain` processes. |
+| `deploy/docker/thyme-server` | Container wrapper script invoking `ServerMain` with JNA native access and `/run/thyme-jna` tmpdir. |
+| `deploy/docker/entrypoint-web.sh` | Container entrypoint for `thyme-web`; patches `ttyd` HTML and runs `ServerMain --read-only`. |
+| `deploy/docker/patch-index.awk` | `awk` script injecting touch bar, font controls, reconnect UI, and `Alt+0..9` handling into `ttyd`'s `index.html`. |
 | `config.properties.example` | Documents SSH target, deployment, and `web.*` Web TUI settings. |
-| `Dockerfile` | Builds the server runtime image and provides a container entry point. |
-| `docker-compose.yml` | Defines the container host-monitoring setup; its current entrypoint override keeps the container idle. |
+| `Dockerfile` | Multi-stage image: builds the `jlink` runtime from `modules/` on `eclipse-temurin:25-jdk` and packages it onto `debian:trixie-slim` with `ttyd` and the `systemctl` client. |
+| `docker-compose.yml` | Defines the `thyme` (writable SSH) and `thyme-web` (read-only Web TUI, `web` profile) services with host PID/network and read-only rootfs. |
 
 ## Where to make common changes
 
@@ -132,8 +132,8 @@ Paths below are relative to the repository root.
 | Change local CLI options or SSH behavior | `client/.../Main.java`, `client/.../remote/ThymeConfig.java`, `SshTarget.java`, or `SshSessionLauncher.java` | `client/src/test/java/com/ricky/thyme/` and `remote/` tests |
 | Change command execution safety/limits | `server/.../exec/ICommandRunner.java` or `ProcessICommandRunner.java` | `server/src/test/java/com/ricky/thyme/exec/ProcessCommandRunnerTest.java` |
 | Change dependencies, JPMS names, or linked modules | Root `pom.xml`, module `pom.xml` files, and `module-info.java`; update the JNA Platform descriptor if that dependency changes | `./mvnw clean verify` with a full JDK; inspect the linked runtime's module list |
-| Change Web TUI, shared session, or adaptive sampling | `TelemetryService.java`, `FileViewerPresence.java`, `Shell.java`, `ContainerPage.java`, `ServerMain.java`, `deploy/systemd/thyme-ttyd.service.template`, and `deploy-web.sh` | `TelemetryServiceTest`, `FileViewerPresenceTest`, `ShellTest`, `ContainerPageTest`, `ServerMainTest`, and `bash -n` on shell scripts |
-| Change deployment/install behavior | `deploy.sh`, `deploy-web.sh`, `bin/thyme`, `deploy/systemd/thyme-ttyd.service.template`, and `config.properties.example` | Shell syntax check (`bash -n`) and a deployment dry run against a test host |
+| Change Web TUI, shared session, or adaptive sampling | `TelemetryService.java`, `FileViewerPresence.java`, `Shell.java`, `ContainerPage.java`, `ServerMain.java`, `deploy/docker/entrypoint-web.sh`, `deploy/docker/patch-index.awk`, `docker-compose.yml`, and `deploy.sh` | `TelemetryServiceTest`, `FileViewerPresenceTest`, `ShellTest`, `ContainerPageTest`, `ServerMainTest`, `bash -n`, and `docker compose config` |
+| Change deployment/install behavior | `deploy.sh`, `bin/thyme`, `Dockerfile`, `docker-compose.yml`, `deploy/docker/*`, and `config.properties.example` | Shell syntax check (`bash -n`), `docker compose config`, and a deployment dry run against a test host |
 | Change the container image or Compose behavior | `Dockerfile`, `docker-compose.yml`, and `.dockerignore` | Build the image and inspect the resulting command/mounts |
 
 Run `./mvnw clean verify` to test both Maven modules and create the `jlink` image. `deploy.sh` additionally checks that both the builder and remote host are Linux x86_64 and requires `JAVA_HOME` to point to a full JDK containing `jlink` and `jmods`.

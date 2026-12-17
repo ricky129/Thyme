@@ -62,7 +62,8 @@ public final class ServerMain {
 
     private static void syncContainerIcons() throws IOException, InterruptedException {
         Path hostRoot = configuredHostRoot(System.getenv("THYME_HOST_ROOT"));
-        var provider = new DockerContainerProvider(hostRoot.resolve("var/run/docker.sock"));
+        Path dockerSocket = configuredDockerSocket(hostRoot, System.getenv("THYME_DOCKER_SOCKET"));
+        var provider = new DockerContainerProvider(dockerSocket);
         ContainerIconCache.defaultCache().sync(provider.list());
     }
 
@@ -92,7 +93,7 @@ public final class ServerMain {
                 viewerPresence);
         var dashboard = new DashboardPage(telemetry, options.shared());
         var containers = new ContainerPage(
-                new DockerContainerProvider(hostRoot.resolve("var/run/docker.sock")),
+                new DockerContainerProvider(configuredDockerSocket(hostRoot, System.getenv("THYME_DOCKER_SOCKET"))),
                 ContainerIconCache.defaultCache(),
                 viewerPresence,
                 options.readOnly());
@@ -124,6 +125,12 @@ public final class ServerMain {
                 || !Files.isDirectory(Path.of("/sys")))
             throw new IOException("THYME_HOST_ROOT does not expose the host's proc and sys: " + hostRoot);
         return hostRoot;
+    }
+
+    static Path configuredDockerSocket(Path hostRoot, String dockerSocketValue) {
+        if (dockerSocketValue != null && !dockerSocketValue.isBlank())
+            return Path.of(dockerSocketValue.trim()).toAbsolutePath().normalize();
+        return hostRoot.resolve("var/run/docker.sock");
     }
 
     record LaunchOptions(boolean shared, Path viewerFile, boolean readOnly, boolean touch) {

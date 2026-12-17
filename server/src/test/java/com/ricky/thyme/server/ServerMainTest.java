@@ -29,6 +29,17 @@ class ServerMainTest {
     }
 
     @Test
+    void resolvesDockerSocketFromEnvOrFallsBackToHostRoot() {
+        Path hostRoot = Path.of("/host");
+        assertEquals(Path.of("/host/var/run/docker.sock"),
+                ServerMain.configuredDockerSocket(hostRoot, null));
+        assertEquals(Path.of("/host/var/run/docker.sock"),
+                ServerMain.configuredDockerSocket(hostRoot, "   "));
+        assertEquals(Path.of("/var/run/docker.sock"),
+                ServerMain.configuredDockerSocket(hostRoot, " /var/run/docker.sock "));
+    }
+
+    @Test
     void parsesEmptyLaunchOptionsByDefault() {
         ServerMain.LaunchOptions options = ServerMain.parseLaunchOptions(new String[0], key -> null);
         assertFalse(options.shared());

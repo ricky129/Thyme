@@ -149,7 +149,7 @@ public final class TelemetryService implements AutoCloseable {
             sampleLight();
             return Double.NaN;
         });
-        scheduler.register(new TimeSeriesBuffer(), Duration.ofSeconds(HEAVY_CADENCE_SECONDS), () -> {
+        scheduler.register(new TimeSeriesBuffer(), Duration.ofSeconds(1), () -> {
             sampleGpuIfActive();
             return Double.NaN;
         });

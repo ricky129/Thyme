@@ -1,26 +1,38 @@
+x-thyme-common: &thyme-common
+  image: thyme:local
+  restart: unless-stopped
+  init: true
+  pid: host
+  network_mode: host
+  user: "10001:10001"
+  group_add:
+    - "${DOCKER_GID:-999}"
+  read_only: true
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,noexec,size=16m
+    - /run/thyme-jna:rw,nosuid,nodev,exec,size=16m,uid=10001,gid=10001,mode=0700
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
 services:
   thyme:
+    <<: *thyme-common
     build:
       context: .
       dockerfile: Dockerfile
-    image: thyme:local
     container_name: thyme
-    restart: unless-stopped
-    init: true
-    pid: host
-    user: "10001:10001"
-    read_only: true
-    tmpfs:
-      - /tmp:rw,nosuid,nodev,noexec,size=16m
-      - /run/thyme-jna:rw,nosuid,nodev,exec,size=16m,uid=10001,gid=10001,mode=0700
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
     entrypoint:
       - /usr/bin/sleep
     command:
       - infinity
+    environment:
+      LC_ALL: C.UTF-8
+      COLORTERM: truecolor
+      THYME_HOST_ROOT: /host
+      THYME_DOCKER_SOCKET: /var/run/docker.sock
+      THYME_ICON_CACHE: /cache/thyme/container-icons.json
     volumes:
       - type: bind
         source: /
@@ -32,3 +44,57 @@ services:
         source: /sys
         target: /sys
         read_only: true
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: bind
+        source: /run/dbus/system_bus_socket
+        target: /run/dbus/system_bus_socket
+        read_only: true
+      - type: volume
+        source: thyme-icon-cache
+        target: /cache/thyme
+
+  thyme-web:
+    <<: *thyme-common
+    container_name: thyme-web
+    profiles:
+      - web
+    entrypoint:
+      - /opt/thyme/entrypoint-web.sh
+    environment:
+      LC_ALL: C.UTF-8
+      COLORTERM: truecolor
+      THYME_HOST_ROOT: /host
+      THYME_DOCKER_SOCKET: /var/run/docker.sock
+      THYME_ICON_CACHE: /cache/thyme/container-icons.json
+      THYME_THEME: ${WEB_THEME:-warm}
+      WEB_BIND: ${WEB_BIND:-0.0.0.0}
+      WEB_PORT: ${WEB_PORT:-7681}
+      WEB_THEME_BG: ${WEB_THEME_BG:-#141416}
+    volumes:
+      - type: bind
+        source: /
+        target: /host
+        read_only: true
+        bind:
+          propagation: rslave
+      - type: bind
+        source: /sys
+        target: /sys
+        read_only: true
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        read_only: true
+      - type: bind
+        source: /run/dbus/system_bus_socket
+        target: /run/dbus/system_bus_socket
+        read_only: true
+      - type: volume
+        source: thyme-icon-cache
+        target: /cache/thyme
+        read_only: true
+
+volumes:
+  thyme-icon-cache: {}

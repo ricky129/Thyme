@@ -7,9 +7,7 @@ import java.util.List;
 
 public final class SshSessionLauncher {
     private static final String REMOTE_COMMAND_SUFFIX =
-            "LC_ALL=C THYME_HOST_ROOT=/ \"%s/thyme-server-runtime/bin/java\" "
-                    + "--enable-native-access=com.sun.jna "
-                    + "--module com.ricky.thyme.server/com.ricky.thyme.server.ServerMain";
+            "docker compose -f \"%s/docker-compose.yml\" exec thyme /opt/thyme/bin/thyme-server";
 
     private final TProcessStarter processStarter;
 
